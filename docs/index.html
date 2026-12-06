@@ -32,6 +32,13 @@
            margin-top: .5rem; }
   details { margin-top: .75rem; }
   summary { cursor: pointer; color: #9aa0a6; }
+  .help { margin-top: .4rem; }
+  .help summary { color: #7eb0ff; font-size: .85rem; list-style: none; }
+  .help summary::-webkit-details-marker { display: none; }
+  .help summary::before { content: "\24d8  "; }  /* ⓘ */
+  .help p { margin: .4rem 0 0; font-size: .85rem; color: #9aa0a6; }
+  code { background: #171a21; border: 1px solid #333842; border-radius: 4px;
+         padding: 0 .3em; font-size: .85em; }
   .qrwrap { text-align: center; margin: 1.5rem 0 .5rem; }
   .qrwrap svg { width: 280px; height: 280px; background: #fff; padding: 12px;
                 border-radius: 10px; }
@@ -81,28 +88,39 @@ films this QR code with its lens and reads the Wi-Fi credentials from it.</p>
       <option value="33" selected>Outside mainland China</option>
       <option value="31">Inside mainland China</option>
     </select>
+    <details class="help"><summary>What is this?</summary>
+      <p>Whether this is a mainland‑China camera or an international one — it sets
+        the camera's home region. Leave <i>Outside mainland China</i> unless you
+        have a China‑market unit. It does not affect whether the camera joins your
+        Wi‑Fi.</p>
+    </details>
   </div>
   <div>
     <label for="cc">Country code</label>
     <input type="text" id="cc" value="US" maxlength="2" autocapitalize="characters"
            spellcheck="false">
+    <details class="help"><summary>What is this?</summary>
+      <p>Your 2‑letter country code (e.g. US, DE, AR). The camera uses it for its
+        time zone and regional defaults. If you're unsure, the default is fine.</p>
+    </details>
   </div>
 </div>
-<p class="muted"><b>Region</b>: whether this is a mainland-China camera or an
-  international one — it picks the camera's home region. Leave
-  <i>Outside mainland China</i> unless you have a China-market unit.
-  <b>Country code</b>: your 2-letter country (e.g. US, DE, AR). The camera uses it
-  for its time zone and regional defaults. If you're unsure, the defaults are
-  usually fine — they don't affect whether the camera joins your Wi-Fi.</p>
 
 <details>
   <summary>Advanced: bind to an account (optional)</summary>
   <label for="token">Owner token</label>
   <input type="text" id="token" autocomplete="off" spellcheck="false"
          placeholder="leave empty to just join Wi-Fi">
-  <p class="muted">Leave empty to only connect the camera to Wi-Fi. Provide an
-    owner/bind token only if you want the camera claimed to that account at the
-    same time.</p>
+  <details class="help"><summary>What is the owner token?</summary>
+    <p>It's the credential that proves you own the camera — the vendor app
+      receives it when you bind the camera to your account. Adding it here (field
+      <code>i=</code> in the QR) makes the camera <b>claim itself to that
+      account</b> while it joins Wi‑Fi. It is also what the Home Assistant
+      integration uses to log in locally.</p>
+    <p><b>Leave it empty</b> to just put the camera on Wi‑Fi without binding. You
+      can read the token off the camera later with
+      <code>tools/extract_credentials.py</code>.</p>
+  </details>
 </details>
 
 <div class="qrwrap" id="qrwrap"></div>
