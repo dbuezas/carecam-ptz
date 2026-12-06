@@ -37,6 +37,9 @@
   .help summary::-webkit-details-marker { display: none; }
   .help summary::before { content: "\24d8  "; }  /* ⓘ */
   .help p { margin: .4rem 0 0; font-size: .85rem; color: #9aa0a6; }
+  .privacy .help summary { color: #7ee0a2; }
+  .privacy .help ul { margin: .5rem 0 0; }
+  .privacy .help li { color: #cdebd7; font-size: .9rem; }
   code { background: #171a21; border: 1px solid #333842; border-radius: 4px;
          padding: 0 .3em; font-size: .85em; }
   .qrwrap { text-align: center; margin: 1.5rem 0 .5rem; }
@@ -59,18 +62,21 @@ films this QR code with its lens and reads the Wi-Fi credentials from it.</p>
 
 <div class="privacy">
   <b>Nothing you type is ever saved, and this page cannot talk to anyone.</b>
-  <ul>
-    <li><b>Nothing is saved.</b> No cookies, no local storage, no history — your
-        Wi-Fi name and password live only in this tab and are gone when you
-        close it.</li>
-    <li><b>This page is forbidden from contacting any server.</b> A
-        Content-Security-Policy in its header makes your browser block every
-        network request, so your credentials physically cannot be sent anywhere.
-        Turn off your internet and it still works.</li>
-    <li>Everything runs locally in your browser — there is no server behind it.</li>
-    <li>It is a single static file: right-click &rarr; <i>Save As</i> to run it
-        offline, or read the source — nothing is hidden.</li>
-  </ul>
+  <details class="help">
+    <summary>How is this guaranteed?</summary>
+    <ul>
+      <li><b>Nothing is saved.</b> No cookies, no local storage, no history — your
+          Wi-Fi name and password live only in this tab and are gone when you
+          close it.</li>
+      <li><b>This page is forbidden from contacting any server.</b> A
+          Content-Security-Policy in its header makes your browser block every
+          network request, so your credentials physically cannot be sent
+          anywhere. Turn off your internet and it still works.</li>
+      <li>Everything runs locally in your browser — there is no server behind it.</li>
+      <li>It is a single static file: right-click &rarr; <i>Save As</i> to run it
+          offline, or read the source — nothing is hidden.</li>
+    </ul>
+  </details>
 </div>
 
 <label for="ssid">Wi-Fi network name (SSID)</label>
@@ -112,14 +118,17 @@ films this QR code with its lens and reads the Wi-Fi credentials from it.</p>
   <input type="text" id="token" autocomplete="off" spellcheck="false"
          placeholder="leave empty to just join Wi-Fi">
   <details class="help"><summary>What is the owner token?</summary>
-    <p>It's the credential that proves you own the camera — the vendor app
-      receives it when you bind the camera to your account. Adding it here (field
-      <code>i=</code> in the QR) makes the camera <b>claim itself to that
-      account</b> while it joins Wi‑Fi. It is also what the Home Assistant
-      integration uses to log in locally.</p>
-    <p><b>Leave it empty</b> to just put the camera on Wi‑Fi without binding. You
-      can read the token off the camera later with
-      <code>tools/extract_credentials.py</code>.</p>
+    <p>It's <b>not a password you pick</b>. The vendor cloud issues it when an
+      account binds the camera, and it is the <b>same token the Home Assistant
+      integration uses</b> to log in locally (the "owner token" its setup asks
+      for).</p>
+    <p>Putting it here (field <code>i=</code> in the QR) makes the camera claim
+      itself to that account as it joins Wi‑Fi, so you need a <b>real, existing</b>
+      token — you can't just make one up.</p>
+    <p><b>Just getting the camera online? Leave it empty</b> — joining Wi‑Fi
+      doesn't need it. To get the token afterwards (for the integration), run
+      <code>tools/extract_credentials.py</code> against the camera once it is on
+      your network — no app or account required.</p>
   </details>
 </details>
 
