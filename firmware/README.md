@@ -103,8 +103,8 @@ with the same `admin` / `admin123456`. Live probe of this unit returned:
 
 So the camera can be used by any ONVIF client (Home Assistant's ONVIF integration, Frigate, a
 standalone NVR, …) — including **PTZ over standard ONVIF** — without this custom integration.
-The custom integration still adds the vendor‑only extras (presets, OSD, motion toggle, speaker,
-sounds, clock sync).
+The custom integration still adds the vendor‑only extras (the wide↔tele lens switch, which ONVIF
+can't do, plus presets, OSD, motion toggle, speaker, sounds, clock sync).
 
 ## The port‑1300 command channel (how to get in, no password)
 

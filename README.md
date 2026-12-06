@@ -95,8 +95,9 @@ These cameras also speak **ONVIF on port 6688 out of the box**, with the same
 `admin` / `admin123456`. So you can add the camera to Home Assistant's built‑in
 **ONVIF** integration (or Frigate, or any NVR) with no owner token at all — you
 get the video, a motion sensor and PTZ over the standard protocol. This custom
-integration adds the vendor‑only extras on top (presets, OSD, motion toggle,
-speaker, sounds, clock sync). See [`firmware/README.md`](firmware/README.md#onvif--a-standard-protocol-enabled-by-default).
+integration adds the vendor‑only extras on top — including the **wide↔tele lens
+switch on dual‑lens models, which ONVIF can't do** — plus presets, OSD, motion
+toggle, speaker, sounds and clock sync. See [`firmware/README.md`](firmware/README.md#onvif--a-standard-protocol-enabled-by-default).
 
 ### Getting the owner token
 
