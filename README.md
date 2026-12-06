@@ -66,10 +66,28 @@ detection) are not created when the camera reports it lacks them.
 
 ## Install
 
-1. Copy `custom_components/carecam` into your Home Assistant `config/custom_components/`
-   (or add this repo to HACS as a custom repository), then restart Home Assistant.
-2. **Settings → Devices & services → Add integration → CareCam.**
-3. Enter the camera **host/IP** and its **owner token** (see below). RTSP
+### Option 1: [HACS](https://hacs.xyz/) link
+
+1. Click [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dbuezas&repository=carecam-ptz&category=integration)
+2. Click **Download**.
+3. Restart Home Assistant.
+
+### Option 2: [HACS](https://hacs.xyz/) custom repository
+
+1. **HACS → ⋮ → Custom repositories**.
+2. **Repository:** `https://github.com/dbuezas/carecam-ptz`, **Category:** Integration, then **Add**.
+3. Search for `CareCam`, click **Download**.
+4. Restart Home Assistant.
+
+### Option 3: Manual copy
+
+1. Copy `custom_components/carecam` into your Home Assistant `config/custom_components/`.
+2. Restart Home Assistant.
+
+### Set up
+
+1. **Settings → Devices & services → Add integration → CareCam.**
+2. Enter the camera **host/IP** and its **owner token** (see below). RTSP
    username / password / port default to `admin` / `admin123456` / `8554`.
 
 ### RTSP username / password
