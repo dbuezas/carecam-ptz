@@ -121,7 +121,8 @@ port‑1300 `<SYSTEM>` channel and an SD‑card `iu.sh` hook on FH8616 units.
 
 ## The dumps
 
-The seven raw partitions are in [`original/`](original/) **on my machine only**; they are
-git‑ignored because they contain my Wi‑Fi password, device keys and the vendor's private TLS key
-and binaries. See [`original/README.md`](original/README.md) for the file list, checksums and
-how to extract them.
+The seven raw partitions are in [`original/`](original/), published after redacting my own
+data: the Wi‑Fi SSID/PSK (`mtd4`) and the per‑device UID `CTEI` (`mtd1`, `mtd3`) are blanked.
+The vendor binaries and the camera's self‑signed TLS key (`mtd6`) are left in. See
+[`original/README.md`](original/README.md) for the file list, checksums, redactions and how to
+extract them.
