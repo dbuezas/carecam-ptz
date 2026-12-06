@@ -51,7 +51,9 @@ Kernel command line: `console=ttyS0,115200 mem=39M mtdparts=spi_flash:...`. So t
 | 16668 | vendor control | the local protocol the integration uses (needs the owner token) |
 
 In the vendor's AP‑setup mode only 8554 is reported open; the command ports above are reachable
-once the camera is on your normal Wi‑Fi.
+once the camera is on your normal Wi‑Fi. Getting it onto Wi‑Fi **without the vendor app** (e.g. the
+app is dead) is possible via a QR code the camera films or an SD‑card config file — see
+[`PROVISIONING.md`](PROVISIONING.md).
 
 ## Credentials (and how to extract them)
 
