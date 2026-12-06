@@ -48,6 +48,9 @@
           "mirror": "Mirror",
           "flip_mirror": "Flip + mirror"
         }
+      },
+      "ptz_preset": {
+        "name": "PTZ preset"
       }
     },
     "number": {
@@ -59,17 +62,29 @@
       },
       "ptz_step": {
         "name": "PTZ step"
+      },
+      "white_light_duration": {
+        "name": "White light duration"
       }
     },
     "switch": {
       "camera_enabled": {
-        "name": "Camera enabled"
+        "name": "App video"
       },
       "microphone": {
-        "name": "Microphone"
+        "name": "App audio"
       },
       "wide_dynamic_range": {
         "name": "Wide dynamic range"
+      },
+      "motion_detection": {
+        "name": "Motion detection"
+      },
+      "status_led": {
+        "name": "Status LED"
+      },
+      "show_video_name": {
+        "name": "Show name on video"
       }
     },
     "sensor": {
@@ -112,6 +127,9 @@
       },
       "ptz_right": {
         "name": "PTZ right"
+      },
+      "sync_clock": {
+        "name": "Sync clock"
       }
     },
     "media_player": {
@@ -122,6 +140,11 @@
     "text": {
       "video_name": {
         "name": "Name on video"
+      }
+    },
+    "light": {
+      "white_light": {
+        "name": "White light"
       }
     }
   },
@@ -137,6 +160,30 @@
         "duration": {
           "name": "Duration",
           "description": "0 keeps moving until stop (for press-and-hold); more than 0 moves that long, then stops."
+        }
+      }
+    },
+    "save_preset": {
+      "name": "Save PTZ preset",
+      "description": "Store the camera's current position as a preset.",
+      "fields": {
+        "preset_id": {
+          "name": "Preset ID",
+          "description": "Slot number (1-255). An existing preset with this ID is replaced."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Label shown in the PTZ preset list."
+        }
+      }
+    },
+    "delete_preset": {
+      "name": "Delete PTZ preset",
+      "description": "Remove a stored preset.",
+      "fields": {
+        "preset_id": {
+          "name": "Preset ID",
+          "description": "Slot number of the preset to delete."
         }
       }
     }

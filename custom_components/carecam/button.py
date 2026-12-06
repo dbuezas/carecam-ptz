@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import CareCamConfigEntry
 from .entity import device_info
@@ -39,6 +41,7 @@ async def async_setup_entry(
     except CareCamError:
         names = []
     entities += [CareCamSoundButton(entry, name) for name in names]
+    entities.append(CareCamSyncClockButton(entry))
     entities += [
         CareCamMaintButton(
             entry, "reboot", "Reboot", "3412", {"ChannelID": 0}, "mdi:restart"
@@ -66,6 +69,42 @@ class CareCamPtzButton(ButtonEntity):
             await self._entry.runtime_data.session.nudge(self._direction, 1.0)
         except CareCamError as err:
             raise HomeAssistantError(f"PTZ failed: {err}") from err
+
+
+class CareCamSyncClockButton(ButtonEntity):
+    """Set the camera's clock and time zone to Home Assistant's.
+
+    Same body the app sends (343C). The zone is HA's current UTC offset, so press
+    it again after a daylight-saving change.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "sync_clock"
+    _attr_name = "Sync clock"
+    _attr_icon = "mdi:clock-check-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry: CareCamConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.unique_id}_sync_clock"
+        self._attr_device_info = device_info(entry)
+
+    async def async_press(self) -> None:
+        now = dt_util.now()
+        offset = now.utcoffset()
+        body = {
+            "Time": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "SyncFlag": "1",
+            "Zone": str(int(offset.total_seconds()) if offset else 0),
+            "DstUseFlag": "0",
+            "Area": "",
+            "TimeMode": "0",
+        }
+        try:
+            await self._entry.runtime_data.session.send("343c", body)
+        except CareCamError as err:
+            raise HomeAssistantError(f"sync clock failed: {err}") from err
+        await self._entry.runtime_data.coordinator.async_request_refresh()
 
 
 class CareCamMaintButton(ButtonEntity):

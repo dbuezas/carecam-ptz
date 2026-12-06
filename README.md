@@ -13,15 +13,26 @@ cloud**, using the same protocol the app uses.
 
 - **Video** – two RTSP streams (main / sub), played by Home Assistant's native
   stream (fast to start).
-- **PTZ** – up / down / left / right, with a configurable **step** and **speed**.
+- **PTZ** – up / down / left / right, with a configurable **step** and **speed**;
+  **presets** (go to, plus `carecam.save_preset` / `carecam.delete_preset`
+  services).
 - **Lens** – switch wide ↔ tele on dual‑lens models.
 - **Night vision** – auto / auto (no lamp) / full colour / natural / infrared.
+- **White light** (spotlight models only) – on for a set time (**White light
+  duration**, like the app's 1/3/6/10‑minute buttons), or off. *Untested: my
+  camera has no white light.* Like the app, turning it on sets night vision to Auto.
+  The camera can't report this timer back, so the state is tracked by Home Assistant
+  (a light turned on in the app is not seen).
 - **Image** – orientation (flip / mirror), wide dynamic range.
-- **Privacy** – camera on/off, microphone on/off.
+- **Motion detection** on/off, and the **status LED** on models that have one.
+- **App video / App audio** – turn the camera's video and audio off in the CareCam app
+  (and its cloud). RTSP, and so Home Assistant, keeps getting video and audio.
 - **Speaker** – volume, play stored sounds, and **TTS / audio playback**
   (`media_player`, works with `tts.speak`).
-- **Name on video** (OSD text).
+- **Name on video** (OSD text), and a switch to show or hide it.
 - **Sensors** – Wi‑Fi signal, SD card size / free / status.
+- **Sync clock** – sets the camera's clock and time zone to Home Assistant's
+  (the app may leave it on Beijing time). Press again after a DST change.
 - **Maintenance** – reboot and factory‑reset buttons (disabled by default).
 
 Everything except video runs over the camera's local command channel; the
@@ -31,7 +42,10 @@ current settings are read back from the camera, so entity states are real.
 
 - **Motion / person events** – this SDK delivers those via the vendor cloud, not
   locally, so a cloud‑free integration can't receive them.
-- Presets, SD playback, anti‑flicker – not implemented.
+- SD playback, anti‑flicker – not implemented.
+
+Entities for things a model doesn't have (white light, status LED, motion
+detection) are not created when the camera reports it lacks them.
 
 ## Install
 

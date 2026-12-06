@@ -17,3 +17,32 @@ ptz:
           max: 30
           step: 0.1
           unit_of_measurement: s
+save_preset:
+  target:
+    entity:
+      integration: carecam
+      domain: select
+  fields:
+    preset_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: box
+    name:
+      selector:
+        text:
+delete_preset:
+  target:
+    entity:
+      integration: carecam
+      domain: select
+  fields:
+    preset_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: box

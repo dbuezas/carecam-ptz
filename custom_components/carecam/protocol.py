@@ -33,6 +33,10 @@ class CareCamError(Exception):
     """Talking to the camera failed."""
 
 
+class CareCamRejected(CareCamError):
+    """The camera answered, but refused the command (CODE != 0)."""
+
+
 def _pad(data: bytes) -> bytes:
     n = 16 - (len(data) % 16) or 16
     return data + bytes([n]) * n
@@ -141,7 +145,7 @@ class CareCamClient:
         else:
             raise CareCamError(f"no {expected} reply")
         if reply.get("CODE") not in (None, "0"):
-            raise CareCamError(f"{method} rejected: CODE {reply.get('CODE')}")
+            raise CareCamRejected(f"{method} rejected: CODE {reply.get('CODE')}")
         return reply
 
     async def _login(self) -> None:
@@ -203,6 +207,7 @@ class CareCamSession:
         self._auto_stop: asyncio.TimerHandle | None = None
         self.speed = "4"  # PTZ speed 1..8; set by the PTZ speed number entity
         self.step = "8"  # distance per tap-nudge (Step 360 = a full turn)
+        self.light_minutes = 10  # white light "on" time; set by its number entity
 
     async def _run(self, action) -> None:
         # The camera drops about 1 in 5 logins at random, and any other login
@@ -217,6 +222,13 @@ class CareCamSession:
                         self._client = client
                     await action(self._client)
                     return
+                except CareCamRejected:
+                    # One retry on a fresh session (the "no" may come from a stale
+                    # one); a second "no" is the camera's real answer.
+                    if attempt >= 2:
+                        raise
+                    await self._drop()
+                    continue
                 except CareCamError:
                     await self._drop()
                     if attempt == 3:
@@ -272,16 +284,21 @@ class CareCamSession:
     async def set_lens(self, lens_id: int) -> None:
         await self._run(lambda c: c.set_lens(lens_id))
 
-    async def play_sound(self, name: str) -> None:
-        # Fire-and-forget: the camera's reply id isn't 34A4+1, so waiting/retrying
-        # would replay the sound several times. Send once, don't wait.
+    async def fire(self, method: str, body: dict) -> None:
+        """Send once without waiting for a reply.
+
+        For commands the camera doesn't answer with METHOD+1 (34A4 play sound,
+        34D0 OSD flag): waiting would time out and the retry would repeat them.
+        """
+
         async def act(c: CareCamClient) -> None:
-            c._writer.write(
-                c._frame("34a4", {"CtrlType": "1", "Name": name}, False)
-            )
+            c._writer.write(c._frame(method, body, False))
             await c._writer.drain()
 
         await self._run(act)
+
+    async def play_sound(self, name: str) -> None:
+        await self.fire("34a4", {"CtrlType": "1", "Name": name})
 
     async def play_audio(self, name: str, mulaw: bytes) -> None:
         """Upload a G.711 mu-law clip (8kHz mono) and play it on the speaker."""

@@ -15,6 +15,7 @@ from .protocol import CareCamSession
 PLATFORMS = [
     Platform.CAMERA,
     Platform.BUTTON,
+    Platform.LIGHT,
     Platform.SELECT,
     Platform.NUMBER,
     Platform.SWITCH,

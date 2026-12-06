@@ -7,7 +7,7 @@ from homeassistant.components.number import (
     NumberMode,
     RestoreNumber,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import CareCamConfigEntry
 from .coordinator import CareCamCoordinator
 from .entity import device_info
+from .inner import ability
 from .protocol import CareCamError
 
 M_SET_VOLUME = "34b0"
@@ -26,13 +27,48 @@ async def async_setup_entry(
     entry: CareCamConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities(
-        [
-            CareCamVolume(entry.runtime_data.coordinator, entry),
-            CareCamPtzSpeed(entry),
-            CareCamPtzStep(entry),
-        ]
-    )
+    coordinator = entry.runtime_data.coordinator
+    entities: list[NumberEntity] = [
+        CareCamVolume(coordinator, entry),
+        CareCamPtzSpeed(entry),
+        CareCamPtzStep(entry),
+    ]
+    if ability(coordinator.data, "LampAbility") is not False:  # same rule as the light
+        entities.append(CareCamLightMinutes(entry))
+    async_add_entities(entities)
+
+
+class CareCamLightMinutes(RestoreNumber):
+    """How long "White light" on keeps the lamp lit (the app offers 1/3/6/10 min)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "white_light_duration"
+    _attr_name = "White light duration"
+    _attr_native_min_value = 1
+    _attr_native_max_value = 720  # the camera's LightMaxTime is 43200 s
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_mode = NumberMode.BOX
+    _attr_icon = "mdi:timer-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry: CareCamConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.unique_id}_white_light_duration"
+        self._attr_device_info = device_info(entry)
+        self._attr_native_value = 10
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last and last.native_value is not None:
+            self._attr_native_value = last.native_value
+        self._entry.runtime_data.session.light_minutes = int(self._attr_native_value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._attr_native_value = value
+        self._entry.runtime_data.session.light_minutes = int(value)
+        self.async_write_ha_state()
 
 
 class CareCamPtzStep(RestoreNumber):

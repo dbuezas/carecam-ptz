@@ -80,3 +80,58 @@ Remaining unknowns (need a live capture or noise-making trial): exact sound-file
 the clip container the device expects, blockCtr rule, whether open must be ACKed before data,
 and pure-audio inner header size (14 vs 22 bytes) for real-time push.
 Play-sound of an EXISTING clip (button "Play sound b1") is fully working via 34A4.
+
+## More commands (CareCam Pro 2.9.48, libbusiness.so arm64; static analysis)
+Method codes read from each Cmd_* function (high byte 0x34 + low byte), checked against the
+live-confirmed 342e (IR mode) and 3450 (lens). Body values are strings unless noted.
+| command | METHOD | body |
+|---|---|---|
+| go to preset | 3428 | PTZType "1", PresetID |
+| start cruise | 3428 | PTZType "2", CruiseID |
+| save / rename preset | 3422 | SetCmd "1", PresetID, Name, PicID |
+| delete preset | 3422 | SetCmd "2", PresetID |
+| PTZ self-check (calibrate) | 3448 | (empty) |
+| OSD on/off | 34d0 | DisplayFlag, OSDType "1" (always 1; the SDK books it as OSDCustomSwitch = the name text) |
+| inner IoT on/off | 3432 | AIIoTType, AIIoTID, OpenFlag (+ PropType, PropID only for NVR channels) |
+| control an IoT device | 3430 | AIIoTType, AIIoTID, Param (JSON string) |
+| set timer policy | 3436 | SetCmd "1", OpenFlag, PolicyID, PolicyName, Week, StartTime, EndTime, LoopType, Day, Action[{AIIoTType, AIIoTID, Output}] |
+| delete timer policy | 3436 | SetCmd "2", PolicyID |
+| get zone and time | 343e | (empty) → BODY {Zone (s east of UTC), SyncFlag, Time "YYYY-MM-DD HH:MM:SS " (camera local, trailing space), DstArea, DstZone} |
+| set zone and time | 343c | Time, SyncFlag "1", Zone, DstUseFlag "0", Area "", TimeMode "0" (seen in the app log) |
+
+Config sync 331c: in the app ConfType is a bit flag (DeviceCfgItemEnum: DEVICE 1, CAMERA 2,
+PTZ 4, IN_IOT 8, IOT_HUB 16, TIME_POLICY 32, ALARM_POLICY 64, SYSTEM 128), but LIVE the
+AJL33PQ0866 ignores it and always returns Device, Camera, PresetSetting, InAIIoT and System
+(System holds keys). Timer policies are never returned, so a lamp timer can't be read back.
+Inner IoT types (AIIoTTypeEnum): MOTION 1000, RECORD 1002, SNAP 1005, PTZ 1006,
+INNER_LAMP 1007 (white lamp), INNER_STATE_LAMP 1008 (status LED), BUZZER 1009.
+The IN_IOT block has the abilities (LampAbility, StatusLampAbility, MotionAbility, ...) and
+IoTS[{AIIoTType, AIIoTID, OpenFlag, Prop}].
+
+White lamp: the app has no direct "on". "On for N minutes" = delete timer policies 20 and 21,
+set IR mode Auto, then set policy 20 from now (camera time, seconds since midnight) to
+now + N*60, Day = today, Action [{AIIoTType 1007, AIIoTID 0, Output {CtrlType "1"}}]. If that
+crosses midnight, policy 20 ends at 86400 and policy 21 covers 0.. on the next day. Off =
+delete 20 and 21. (The newer "LightMode" screen uses the vendor cloud, not this.)
+
+### Checked live on the AJL33PQ0866 (2026-12-06)
+- Presets 3422/3428 work. The save reply is BODY {Point {X, Y, Z}}; PreSets items use
+  "PresetId" (lower-case d), "Name", "PicID", "Point".
+- 3432 motion detection OpenFlag 0/1 works and reads back in InAIIoT.IoTS.
+- 3436 set/delete of policy 20 is accepted (CODE 0); deleting a policy that does not exist is
+  also CODE 0. This camera has no lamp (LampAbility 0), so the light itself is untested.
+- 34d0 works (OSDCustomSwitch follows DisplayFlag) but the camera sends no 34D1 reply,
+  sometimes a stray 3402 instead: send it without waiting.
+- 343e: the camera clock had fallen back to 2026-09-30 (it was 2026-12-06), zone 28800.
+- 343c set zone and time works: after it, 343e returned the sent time and Zone 3600, SyncFlag 1.
+- 3448 PTZ self-check: accepted once (CODE 0) and later unanswered, but the camera never moved
+  (3 tries, watched). Not used by the integration.
+- 341E camera on/off and 3434 microphone on/off take BODY {"Status": "0"|"1", "CamID": "0"}
+  (seen in the app log). State: Camera.CamStatus / Camera.MicroPhoneStatus. A body with the
+  wrong key ({"CamStatus": 1}) is accepted and sets the flag to 0. With either flag at 0, RTSP
+  video and audio kept flowing (checked with packet counts): the flags only affect the app/cloud
+  (the app shows a "camera closed" view).
+- 3412 reboot: BODY {"ChannelID": "0"}; the camera answers again ~25 s later.
+- The boot voice ("welcome to use") is built into the firmware: it plays equally loud with
+  speaker volume 55, 10 and 0, it is not in the 34A0 sound list, and the app has no command
+  to turn it off.

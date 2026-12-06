@@ -1,4 +1,4 @@
-"""Polls the CareCam's read-only status (network, SD card) for sensors."""
+"""Polls the CareCam's status and config; every entity state is derived from it."""
 
 from __future__ import annotations
 
@@ -15,8 +15,29 @@ _LOGGER = logging.getLogger(__name__)
 # read-only queries that work on the local connection
 M_NETWORK = "3472"
 M_TFCARD = "344e"
-M_CONFIG = "331c"  # config sync; ConfType 2 returns Device + Camera blocks
+M_TIME = "343e"  # camera zone and local time
+# Config sync. Live, the camera ignores ConfType and always returns every block:
+# Device, Camera, PresetSetting (presets), InAIIoT (built-in functions +
+# abilities) and System (keys: not kept). Timer policies are not included.
+M_CONFIG = "331c"
 CONF_CAMERA = 2
+
+
+def find_key(obj: Any, key: str) -> Any:
+    """First value stored under `key` anywhere in a reply."""
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        children = obj.values()
+    elif isinstance(obj, list):
+        children = obj
+    else:
+        return None
+    for child in children:
+        found = find_key(child, key)
+        if found is not None:
+            return found
+    return None
 
 
 class CareCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -33,9 +54,13 @@ class CareCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             data["network"] = await self._session.send(M_NETWORK)
             data["tfcard"] = await self._session.send(M_TFCARD)
-            cfg = await self._session.send(M_CONFIG, {"Items": [{"ConfType": CONF_CAMERA, "Sign": 0}]})
-            data["camera"] = cfg.get("Camera", {})
-            data["device"] = cfg.get("Device", {})
+            cfg = await self._session.send(
+                M_CONFIG, {"Items": [{"ConfType": CONF_CAMERA, "Sign": 0}]}
+            )
         except CareCamError as err:
             raise UpdateFailed(str(err)) from err
+        data["camera"] = cfg.get("Camera", {})
+        data["device"] = cfg.get("Device", {})
+        data["ptz"] = cfg.get("PresetSetting", {})
+        data["in_iot"] = cfg.get("InAIIoT", {})
         return data
