@@ -80,22 +80,54 @@ telnet <IP>        # login: root / TEMPPASS
 printf '<SYSTEM>cd /tmp; tftp -p -b 1400 -l /dev/mtdblock6 -r app.bin <LAPTOP> 6969 &</SYSTEM>' | nc <IP> 1300
 ```
 
-## The boot voice ("welcome to use")
+## The boot voice ("welcome to use. OK")
 
-The annoying power‑on announcement is `/app/res/wav/welcome.wav`. The other prompts live next
-to it (`beep.wav`, `doorbell.wav`, `reset.wav`, `upgrade.wav`, `wifi_on.wav`, …). It is played
-by the `apollo` binary at startup, which is why no app setting and no speaker‑volume change can
-silence it (volume 0 still plays it at full level — tested).
+The power‑on announcement is **two** clips, not one:
 
-`/app/res` is a **writable JFFS2** partition, so the fix persists across reboots and is
-reversible. Rename or replace the file:
+- `/app/res/wav/welcome.wav` — "welcome to use"
+- `/app/res/wav/op0.wav` — the "OK" right after it
 
-```sh
-# from a root shell (method A above):
-mv /app/res/wav/welcome.wav /app/res/wav/welcome.wav.off   # reversible; reboot to test
+Both are played at startup by the **`noodles`** binary (not `apollo`; `noodles` stores the names
+without the `.wav` extension, so grepping the binaries for `*.wav` finds nothing). No app setting
+and no speaker‑volume change can silence them — volume 0 still plays them at full level (tested).
+The other prompts in the same folder (`beep`, `doorbell`, `reset`, `upgrade`, `wifi_on`,
+`wifi_unknown`, `prompt`) are for other events.
+
+All prompts are **8 kHz, 16‑bit, mono PCM** WAV.
+
+### Silencing them (reversible, no risk of a missing‑file glitch)
+
+`/app/res` is a **writable JFFS2** partition, so the change persists across reboots. Rather than
+delete the files (and hope the player tolerates a missing file), replace each with a short, valid
+**silent** WAV of the same format. Make a 100 ms silent clip once:
+
+```python
+import struct
+sr, n = 8000, 800                      # 8 kHz, 0.1 s
+data = b"\x00\x00" * n                 # 16‑bit mono silence
+hdr  = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVE"
+hdr += b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, sr, sr*2, 2, 16)
+hdr += b"data" + struct.pack("<I", len(data))
+open("silent.wav", "wb").write(hdr + data)   # 1644 bytes
 ```
 
-A factory reset or a firmware update may restore it.
+Then, from a root shell on the camera (back up first):
+
+```sh
+cp /app/res/wav/welcome.wav /app/userdata/welcome.wav.orig   # persistent backup
+cp /app/res/wav/op0.wav     /app/userdata/op0.wav.orig
+# copy silent.wav onto the camera (the box has wget; serve it over HTTP), then:
+cp /tmp/silent.wav /app/res/wav/welcome.wav
+cp /tmp/silent.wav /app/res/wav/op0.wav
+sync
+```
+
+Reboot: the camera starts silent. To undo, copy the `.orig` files back.
+
+The untouched originals are also inside the published `original/mtd5_res.bin` dump (it was read
+before this change); extract them with `jefferson`/a JFFS2 mount if you lose the backups.
+
+A factory reset or a firmware update may restore the originals.
 
 ## RTSP password
 
