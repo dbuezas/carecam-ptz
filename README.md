@@ -44,10 +44,21 @@ cloud**, using the same protocol the app uses.
 Everything except video runs over the camera's local command channel; the
 current settings are read back from the camera, so entity states are real.
 
+## Motion / person events (use ONVIF)
+
+This integration speaks the vendor (ZJ) protocol, and over **that** protocol the
+camera pushes motion/person **alarms to the vendor cloud**, not to the local
+channel — so this integration has no motion entity of its own.
+
+But the camera **does emit motion events locally over ONVIF**, with no cloud.
+Add it to Home Assistant's built‑in **ONVIF** integration (see
+[Alternative: ONVIF](#alternative-onvif-standard-no-token) below) and you get a
+local motion `binary_sensor` — confirmed working on the `AJL33PQ0866`
+(`binary_sensor.<name>_cell_motion_detection` flips `on` within ~1 s of motion).
+ONVIF exposes generic motion only, not the separate person / face classes.
+
 ## Not supported
 
-- **Motion / person events** – this SDK delivers those via the vendor cloud, not
-  locally, so a cloud‑free integration can't receive them.
 - SD playback, anti‑flicker – not implemented.
 
 Entities for things a model doesn't have (white light, status LED, motion

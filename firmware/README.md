@@ -94,6 +94,12 @@ with the same `admin` / `admin123456`. Live probe of this unit returned:
 - Device, **Media**, **Events**, **PTZ** and **Imaging** services all present.
 - 3 media profiles → `rtsp://IP:8554/profile0` (1080p H264), `profile1` and `profile2` (640p).
 - Snapshot: `http://IP:6688/snapshot/PROFILE_000`.
+- **Events**: a PullPoint subscription delivers **local motion events** with no
+  cloud (rule `YGMotionDetectorRule`, `IsMotion` `true`/`false`) — verified live
+  (moving the camera on PTZ flips it within ~1 s). This is what Home Assistant's
+  built‑in ONVIF integration turns into a motion `binary_sensor`. The vendor's
+  own app instead gets motion alarms via the cloud push server, which is why the
+  cloud‑free *custom* integration has no motion entity of its own.
 
 So the camera can be used by any ONVIF client (Home Assistant's ONVIF integration, Frigate, a
 standalone NVR, …) — including **PTZ over standard ONVIF** — without this custom integration.
