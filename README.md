@@ -67,13 +67,16 @@ Video uses the camera's built‑in RTSP server. Its login is a **firmware
 default baked into the camera** — it is **not** in the app or the diagnostics
 export. On this model (YGT `AJL33PQ0866`) it is `admin` / `admin123456`, which
 the integration pre‑fills. **Other models in this family use different hardcoded
-RTSP passwords**, so if video fails, the credentials are the likely cause — try
-known defaults for your model, or check `rtsp://<user>:<pass>@<ip>:8554/profile0`
-in VLC to confirm before entering them here. (PTZ, settings, TTS etc. do **not**
-use these — they use the owner token.) There is also a factory super‑user
-(`super` / `anjiasuper` on this model) with full access — the same on every unit
-of a model, so treat it as a known weakness and keep the camera off the internet.
-`tools/extract_credentials.py` prints both users.
+RTSP passwords**, so if video fails, the credentials are the likely cause.
+**If `admin` / `admin123456` is rejected, try the factory super‑user
+`super` / `anjiasuper`** — it has full access and works over RTSP and ONVIF.
+Otherwise try known defaults for your model, or check
+`rtsp://<user>:<pass>@<ip>:8554/profile0` in VLC to confirm before entering them
+here. `tools/extract_credentials.py` reads both users straight off your own
+camera. (PTZ, settings, TTS etc. do **not** use these — they use the owner token.)
+
+> The `super` account is the same on every unit of a model (not something you
+> set), so it's also a security weakness — keep the camera off the internet.
 
 ### Alternative: ONVIF (standard, no token)
 
