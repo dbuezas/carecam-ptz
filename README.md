@@ -64,13 +64,38 @@ the integration pre‑fills. **Other models in this family use different hardcod
 RTSP passwords**, so if video fails, the credentials are the likely cause — try
 known defaults for your model, or check `rtsp://<user>:<pass>@<ip>:8554/profile0`
 in VLC to confirm before entering them here. (PTZ, settings, TTS etc. do **not**
-use these — they use the owner token.)
+use these — they use the owner token.) There is also a factory super‑user
+(`super` / `anjiasuper` on this model) with full access — the same on every unit
+of a model, so treat it as a known weakness and keep the camera off the internet.
+`tools/extract_credentials.py` prints both users.
+
+### Alternative: ONVIF (standard, no token)
+
+These cameras also speak **ONVIF on port 6688 out of the box**, with the same
+`admin` / `admin123456`. So you can add the camera to Home Assistant's built‑in
+**ONVIF** integration (or Frigate, or any NVR) with no owner token at all — you
+get the video, a motion sensor and PTZ over the standard protocol. This custom
+integration adds the vendor‑only extras on top (presets, OSD, motion toggle,
+speaker, sounds, clock sync). See [`firmware/README.md`](firmware/README.md#onvif--a-standard-protocol-enabled-by-default).
 
 ### Getting the owner token
 
 Local login uses the camera's *owner token* — the credential the app receives
-when the account is bound to the camera. You get it once from the app's own
-**log / diagnostics export**:
+when the account is bound to the camera. Two ways to get it:
+
+**Easiest — pull it off the camera over your LAN (no app):**
+
+```sh
+python3 tools/extract_credentials.py <camera-ip>
+```
+
+[`tools/extract_credentials.py`](tools/extract_credentials.py) reads the token
+(and the RTSP/ONVIF users) straight from a camera **you own**, using the
+firmware's debug port. No phone app and no prior token needed. See
+[`firmware/README.md`](firmware/README.md#credentials-and-how-to-extract-them)
+for how it works.
+
+**From the app — log / diagnostics export:**
 
 1. In the **CareCam Pro** (Huiyun) app, open the device and trigger the log
    export / feedback‑with‑logs feature (it collects the device's config and
@@ -82,9 +107,8 @@ when the account is bound to the camera. You get it once from the app's own
 
 The same archive also confirms the camera's local IP and DID if you need them.
 
-> Why manual: the token is normally issued by the vendor cloud at pairing time.
-> There is no cloud‑free way to mint it, so it's extracted once. A future version
-> could fetch it automatically via a one‑time cloud login.
+> Why manual: the token is normally issued by the vendor cloud at pairing time,
+> so it is extracted once. The script above is the cloud‑free way to get it.
 
 ## Notes
 

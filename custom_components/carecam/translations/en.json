@@ -11,6 +11,9 @@
           "rtsp_user": "RTSP username",
           "rtsp_pass": "RTSP password",
           "rtsp_port": "RTSP port"
+        },
+        "data_description": {
+          "owner_token": "Run  python3 tools/extract_credentials.py <camera-ip>  to read it off the camera, or copy OwnerToken from the app's log export (groupcfg.db). RTSP user/pass default to admin / admin123456."
         }
       }
     },
