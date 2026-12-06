@@ -46,12 +46,57 @@ Kernel command line: `console=ttyS0,115200 mem=39M mtdparts=spi_flash:...`. So t
 | 23 | BusyBox telnetd | root login; password unknown, common defaults fail (CVE‑2026‑51405) |
 | 1300 | vendor `<SYSTEM>` channel | **unauthenticated command execution** (CVE‑2026‑51402) |
 | 843 | vendor | also answered `<SYSTEM>`‑style probes; not characterised |
-| 6688 | snapshot | `http://IP:6688/snapshot.jpg` (CVE‑2026‑51404) |
-| 8554 | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main) / `profile1` (sub) |
+| 6688 | ONVIF + HTTP | ONVIF SOAP (`/onvif/*`) **and** JPEG snapshot (`/snapshot/PROFILE_000`); same admin login (CVE‑2026‑51404) |
+| 8554 | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main 1080p) / `profile1` / `profile2` |
 | 16668 | vendor control | the local protocol the integration uses (needs the owner token) |
 
 In the vendor's AP‑setup mode only 8554 is reported open; the command ports above are reachable
 once the camera is on your normal Wi‑Fi.
+
+## Credentials (and how to extract them)
+
+Three sets of credentials matter:
+
+- **OwnerToken** — the 32‑char token the Home Assistant integration (and the vendor app) use to
+  log in on port 16668. It is stored on the camera in
+  `/app/userdata/ZJCONF/config/groupcfg.db` under the key `OwnerToken`.
+- **RTSP / ONVIF users** — stored (obfuscated) in `/app/userdata/ipc.db`. They are NOT computed
+  in the firmware; they are plain DB rows, so they are the same on every unit of a model unless
+  changed. On this model (AJL33PQ0866):
+  - `admin` / `admin123456` — normal user
+  - `super` / `anjiasuper` — **factory super‑user** (full access; same on all units of the model —
+    a security weakness, not something you set). Both work on RTSP and ONVIF. *(Live‑tested.)*
+
+The obfuscation in `ipc.db` is `base64( bitwise‑NOT("key=value") )`, one record per line, after a
+16‑byte header, with a 1‑byte length prefix on each decoded record.
+
+### `tools/extract_credentials.py`
+
+[`../tools/extract_credentials.py`](../tools/extract_credentials.py) pulls all of the above off a
+camera **you own**, over the LAN, with no app and no prior token. It uses the port‑1300 backdoor
+to set a temporary root password (cleared on reboot), reads the token, and pulls `ipc.db` over
+TFTP to decode the users:
+
+```sh
+python3 tools/extract_credentials.py <camera-ip>
+```
+
+This is handy for first‑time setup of the integration: it is the easiest way to get the owner
+token without the phone app.
+
+## ONVIF — a standard protocol, enabled by default
+
+The camera speaks **ONVIF on port 6688 out of the box** (no setting to turn on), authenticated
+with the same `admin` / `admin123456`. Live probe of this unit returned:
+
+- Device, **Media**, **Events**, **PTZ** and **Imaging** services all present.
+- 3 media profiles → `rtsp://IP:8554/profile0` (1080p H264), `profile1` and `profile2` (640p).
+- Snapshot: `http://IP:6688/snapshot/PROFILE_000`.
+
+So the camera can be used by any ONVIF client (Home Assistant's ONVIF integration, Frigate, a
+standalone NVR, …) — including **PTZ over standard ONVIF** — without this custom integration.
+The custom integration still adds the vendor‑only extras (presets, OSD, motion toggle, speaker,
+sounds, clock sync).
 
 ## The port‑1300 command channel (how to get in, no password)
 
