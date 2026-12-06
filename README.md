@@ -9,6 +9,12 @@ cloud**, using the same protocol the app uses.
 > FH8626V100, dual‑lens). Other models in this family are likely but untested —
 > reports welcome.
 
+> **No working app to get the camera onto Wi‑Fi?** Use the in‑browser QR tool:
+> **<https://dbuezas.github.io/carecam-ptz/>** — type your Wi‑Fi, show the QR to the
+> lens. It runs entirely in your browser (no server, nothing stored, blocked from
+> all network access by a CSP). Details and other methods in
+> [`firmware/PROVISIONING.md`](firmware/PROVISIONING.md).
+
 ## Features
 
 - **Video** – two RTSP streams (main / sub), played by Home Assistant's native

@@ -51,15 +51,18 @@
 films this QR code with its lens and reads the Wi-Fi credentials from it.</p>
 
 <div class="privacy">
-  <b>Your Wi-Fi name and password never leave this page.</b>
+  <b>Nothing you type is ever saved, and this page cannot talk to anyone.</b>
   <ul>
-    <li>Everything runs in your browser. There is <b>no server</b>.</li>
-    <li>Nothing is <b>stored</b>: no cookies, no local storage, no history.</li>
-    <li>This page makes <b>zero network requests</b> — a Content-Security-Policy
-        in its header makes the browser itself block them. You can turn off
-        Wi-Fi/internet and it still works.</li>
-    <li>It is a single static file. Right-click &rarr; <i>Save As</i> to keep an
-        offline copy, or read the source — there is nothing hidden.</li>
+    <li><b>Nothing is saved.</b> No cookies, no local storage, no history — your
+        Wi-Fi name and password live only in this tab and are gone when you
+        close it.</li>
+    <li><b>This page is forbidden from contacting any server.</b> A
+        Content-Security-Policy in its header makes your browser block every
+        network request, so your credentials physically cannot be sent anywhere.
+        Turn off your internet and it still works.</li>
+    <li>Everything runs locally in your browser — there is no server behind it.</li>
+    <li>It is a single static file: right-click &rarr; <i>Save As</i> to run it
+        offline, or read the source — nothing is hidden.</li>
   </ul>
 </div>
 
@@ -85,6 +88,12 @@ films this QR code with its lens and reads the Wi-Fi credentials from it.</p>
            spellcheck="false">
   </div>
 </div>
+<p class="muted"><b>Region</b>: whether this is a mainland-China camera or an
+  international one — it picks the camera's home region. Leave
+  <i>Outside mainland China</i> unless you have a China-market unit.
+  <b>Country code</b>: your 2-letter country (e.g. US, DE, AR). The camera uses it
+  for its time zone and regional defaults. If you're unsure, the defaults are
+  usually fine — they don't affect whether the camera joins your Wi-Fi.</p>
 
 <details>
   <summary>Advanced: bind to an account (optional)</summary>
