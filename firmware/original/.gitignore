@@ -1,0 +1,7 @@
+# Raw flash dumps are NOT published:
+#  - mtd4 (data) and mtd5 (res) hold my Wi-Fi password, device keys and config
+#  - mtd6 (app) holds the vendor's private TLS key and proprietary binaries
+#  - all of it is per-device and/or copyrighted vendor firmware
+# They live here locally only. Do not force-add them.
+*.bin
+*.img
