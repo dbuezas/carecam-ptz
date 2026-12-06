@@ -6,6 +6,11 @@ Sources: the decompiled vendor app (SDK package `com.chinatelecom.smarthome.view
 `libbusiness.so` (= `libhm_sdk`), and the firmware (`apollo` / `net_cfg` binaries and the
 `/app/*.sh` rootfs scripts from the dump in [`original/`](original/)).
 
+> **Easiest: the in-browser QR generator** → <https://dbuezas.github.io/carecam-ptz/>
+> It builds the QR entirely in your browser (no server, no network requests, nothing
+> stored — enforced by a Content-Security-Policy). Source: [`docs/index.html`](../docs/index.html).
+> The `tools/provision_qr.py` CLI does the same from a terminal.
+
 ## TL;DR — three provisioning methods exist; pick by what you can do
 
 | Method | Transport | Payload | Replicable w/o app? | Needs |
