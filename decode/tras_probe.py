@@ -1,8 +1,8 @@
 # SPIKE probe: try framing variants for the 3114 local login. Read-only (no PTZ).
-import glob, json, socket, struct, sys, time
+import glob, json, os, socket, struct, sys, time
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 HOST = sys.argv[1]; PORT = 16668
-UP = "/private/tmp/claude-501/-Users-davidbuezas-code-icsee-ptz/d3ef8c78-3387-49dd-a6a9-d5c199a754a0/scratchpad/uploads"
+UP = os.environ.get("CARECAM_DB_DIR", ".")  # dir with the exported groupcfg.db
 grp = json.load(open(glob.glob(f"{UP}/**/groupcfg.db", recursive=True)[0]))
 owner = grp["OwnerToken"]; key = owner[:16].encode()
 def pkcs7(b): n = 16 - (len(b) % 16) or 16; return b + bytes([n])*n

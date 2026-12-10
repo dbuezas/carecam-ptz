@@ -5,9 +5,9 @@ provision_qr.py — Wi-Fi provisioning for CareCam / Hemeng (ZJ SDK) cameras via
 The camera films a QR code with its own lens and parses a plaintext string:
     n=<SSID>&p=<PASSWORD>&f=<flag>&c=<country>
 (field map confirmed in the vendor app ZJQRActivatorImpl.generateQRCode; parsed on
- the device by ZJ_ParseWifiQRCodeString — see re/PROVISIONING.md.)
+ the device by ZJ_ParseWifiQRCodeString — see firmware/PROVISIONING.md.)
 
-Wi-Fi-only (no account bind) uses f=31 (CN) or f=33 (non-CN). We default to f=33.
+Wi-Fi-only (no account bind) uses f=31 (CN) or f=33 (non-CN). Default is f=33.
 
 Usage:
     python3 provision_qr.py "MyWiFi" "MyPassword"

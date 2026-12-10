@@ -14,7 +14,7 @@ switch is a control command, not a separate RTSP stream.
 - 3115 reply returns DID, CTEI, GID and a fresh session EncKey/EncLoad to use next.
 
 ## RTSP (video) — works today, independent of the above
-- rtsp://admin:admin123456@192.168.178.107:8554/profile0 (main), /profile1, /profile2
+- rtsp://admin:admin123456@CAMERA_IP:8554/profile0 (main), /profile1, /profile2
   = same wide lens at different qualities. Factory default creds admin/admin123456.
 
 ## Not yet tested (needs user OK: first real movement)

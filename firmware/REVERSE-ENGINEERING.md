@@ -21,7 +21,7 @@ binary (they are all UPX 3.94 packed — that is why `strings` alone finds nothi
    (`service_jpeg_capture`). ONVIF SOAP + snapshot share 6688, authed with the same
    admin/admin123456 (Basic/Digest).
 4. **The port-1300 / port-843 channel is implemented in `noodles`, not apollo.** noodles also
-   serves the port-843 Flash cross-domain policy and plays the boot voice.
+   serves the port-843 Flash cross-domain policy. (It was thought to play the boot voice; the prompt files are named in `apollo`'s code: see `../addons/better-voice-prompts/README.md`.)
 
 ## 1. RTSP
 - Server in `apollo` (`rtsp_start/stop`, `rtsp_listen_thread`, basic/digest/uri auth).

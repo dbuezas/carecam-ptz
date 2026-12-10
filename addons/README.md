@@ -1,0 +1,53 @@
+# Add-ons
+
+Optional improvements for the CareCam (Fullhan FH8626V100). Each one is a folder with its own README.
+
+| Add-on | What it improves |
+|---|---|
+| [`start-mods-at-boot`](start-mods-at-boot/) | **Needed by the others.** Makes the camera start the add-ons at every boot. Flashed once, from the SD card, from a backup of *your own* camera. |
+| [`web-page-on-port-80`](web-page-on-port-80/) | A web page on the camera itself (`http://CAMERA_IP/`): live video, PTZ, lens, presets, settings. |
+| [`onvif-zoom-switches-lens`](onvif-zoom-switches-lens/) | ONVIF zoom switches the lens: zoom in = tele, zoom out = wide (Home Assistant ONVIF, NVRs). |
+| [`speaker-volume-works`](speaker-volume-works/) | The speaker volume set in the page, Home Assistant or the app really changes the speaker (stock: always full level). Volume 0 = silent, power-on prompts, siren and doorbell included (with `better-voice-prompts`). |
+| [`better-voice-prompts`](better-voice-prompts/) | Clear spoken prompts ("Connecting.", "Connected.", ...) instead of tones. Does not need `start-mods-at-boot`. |
+
+Tested on my own camera (2026-12-11). On another firmware version the tools check first and refuse
+instead of guessing: see each README.
+
+## Install
+
+1. Flash `start-mods-at-boot` once, from the SD card: [its README](start-mods-at-boot/README.md).
+   It first copies every flash partition of the camera to the card: keep that backup.
+2. From this computer, on the same network as the camera:
+
+   ```sh
+   python3 addons/install.py CAMERA_IP install web-page-on-port-80 onvif-zoom-switches-lens speaker-volume-works better-voice-prompts
+   python3 addons/install.py CAMERA_IP status
+   python3 addons/install.py CAMERA_IP remove onvif-zoom-switches-lens
+   ```
+
+   It builds what is missing (needs `arm-linux-musleabihf-gcc` and `bun`), serves the files to the
+   camera and copies them with the camera's own `wget`. Each add-on starts right away; no reboot needed.
+
+## Factory reset
+
+A factory reset deletes `/app/userdata`: the add-ons, `boot.sh`, the saved root password and the camera's
+settings (`ipc.db`). The flashed hook (`start-mods-at-boot`) and `/app/res` (the voice prompts) stay. After
+the camera is set up again, install the add-ons again with `install.py`; no new flash is needed.
+
+## How they fit together
+
+- `start-mods-at-boot` adds one file to the read-only app partition: `/app/abin/app_post.sh`, which
+  the stock `start.sh` runs after `apollo`. It runs `/app/userdata/boot.sh`.
+- `/app/userdata` is writable and survives reboots. `boot.sh` runs each add-on's boot step,
+  `/app/userdata/boot.d/<add-on>.sh`. To turn one off by hand: delete its file there and reboot.
+- The bridge of `web-page-on-port-80` answers `GET /addons` with the installed add-ons, one per line.
+  The Home Assistant integration uses it (with `speaker-volume-works` it stops scaling TTS itself).
+- [`shared/apatch`](shared/apatch/) is the small tool that `onvif-zoom-switches-lens` and
+  `speaker-volume-works` use: it reads and patches the running `apollo` in RAM, never on flash.
+
+## Access
+
+`install.py` uses the camera's root shell: the port-1300 command channel sets a root password, then
+telnet (see [`../firmware/README.md`](../firmware/README.md)). The camera saves that password in
+`/app/userdata/shadow`, so it stays after a reboot. That changes nothing for safety: anyone on the
+network can set it the same way. Keep the camera on a trusted or guest network.

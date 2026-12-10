@@ -1,0 +1,21 @@
+{
+  "name": "carecam-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "bridge": "bun dev-bridge.js"
+  },
+  "dependencies": {
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "terser": "^5.51.4",
+    "typescript": "^7.0.2",
+    "vite": "^6.0.0",
+    "vite-plugin-singlefile": "^2.0.0",
+    "vite-plugin-solid": "^2.11.0"
+  }
+}

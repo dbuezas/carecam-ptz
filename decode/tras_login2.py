@@ -1,8 +1,8 @@
 # SPIKE: plaintext 3114 login, read + decrypt 3115 reply. No PTZ, no movement.
-import glob, json, socket, struct, sys
+import glob, json, os, socket, struct, sys
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 HOST = sys.argv[1]; PORT = 16668
-UP = "/private/tmp/claude-501/-Users-davidbuezas-code-icsee-ptz/d3ef8c78-3387-49dd-a6a9-d5c199a754a0/scratchpad/uploads"
+UP = os.environ.get("CARECAM_DB_DIR", ".")  # dir with the exported groupcfg.db / devcfg.db
 grp = json.load(open(glob.glob(f"{UP}/**/groupcfg.db", recursive=True)[0]))
 dev = json.load(open(glob.glob(f"{UP}/**/devcfg.db", recursive=True)[0]))
 owner = grp["OwnerToken"]; key = owner[:16].encode()

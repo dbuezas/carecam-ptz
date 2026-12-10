@@ -1,10 +1,10 @@
 # SPIKE: login, then pan LEFT ~1.5s and STOP. User is watching the camera.
-import glob, json, socket, struct, sys, time
+import glob, json, os, socket, struct, sys, time
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 HOST = sys.argv[1]; PORT = 16668
 DIR = sys.argv[2] if len(sys.argv) > 2 else "3"   # 1=up 2=down 3=left 4=right
 METHOD = sys.argv[3] if len(sys.argv) > 3 else "3428"
-UP = "/private/tmp/claude-501/-Users-davidbuezas-code-icsee-ptz/d3ef8c78-3387-49dd-a6a9-d5c199a754a0/scratchpad/uploads"
+UP = os.environ.get("CARECAM_DB_DIR", ".")  # dir with the exported groupcfg.db / devcfg.db
 grp = json.load(open(glob.glob(f"{UP}/**/groupcfg.db", recursive=True)[0]))
 dev = json.load(open(glob.glob(f"{UP}/**/devcfg.db", recursive=True)[0]))
 owner = grp["OwnerToken"]; k0 = owner[:16].encode()

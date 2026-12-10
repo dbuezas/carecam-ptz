@@ -21,7 +21,9 @@ cloud**, using the same protocol the app uses.
   stream (fast to start).
 - **PTZ** – up / down / left / right, with a configurable **step** and **speed**;
   **presets** (go to, plus `carecam.save_preset` / `carecam.delete_preset`
-  services).
+  services); **cruise** (start a patrol made in the app, or stop it); a
+  **self-check** button that recalibrates the motors; and a **moving** sensor
+  (the camera has no position encoder, so "moving or not" is all it reports).
 - **Lens** – switch wide ↔ tele on dual‑lens models.
 - **Night vision** – auto / auto (no lamp) / full colour / natural / infrared.
 - **White light** (spotlight models only) – on for a set time (**White light
@@ -29,17 +31,30 @@ cloud**, using the same protocol the app uses.
   camera has no white light.* Like the app, turning it on sets night vision to Auto.
   The camera can't report this timer back, so the state is tracked by Home Assistant
   (a light turned on in the app is not seen).
+- **Resolution** and **frame rate** for the main stream. Several models default to a
+  resolution higher than the sensor's real output — e.g. a `GC1054` sensor (native
+  1280×720) streaming "1080p" that is just 720p upscaled, with no extra detail.
+  Picking the sensor's real resolution here removes that upscaling and, on at least
+  one unit, let the frame rate go from 17 to 25 fps while *lowering* encoder CPU use
+  (confirmed: 14% → 8% peak). Check your own camera's `Resolution` options (only the
+  ones it actually supports are listed) against its sensor before assuming higher is
+  better.
 - **Image** – orientation (flip / mirror), wide dynamic range.
 - **Motion detection** on/off, and the **status LED** on models that have one.
 - **App video / App audio** – turn the camera's video and audio off in the CareCam app
   (and its cloud). RTSP, and so Home Assistant, keeps getting video and audio.
 - **Speaker** – volume, play stored sounds, and **TTS / audio playback**
-  (`media_player`, works with `tts.speak`).
+  (`media_player`, works with `tts.speak`). A stock camera plays clips at one fixed level
+  whatever its volume setting, so the integration scales the audio by the speaker
+  volume before sending it (0 % plays nothing). With the
+  [`speaker-volume-works`](addons/speaker-volume-works/) add-on the camera applies the volume
+  itself, to every sound, and the integration sends clips at full level.
 - **Name on video** (OSD text), and a switch to show or hide it.
 - **Sensors** – Wi‑Fi signal, SD card size / free / status.
 - **Sync clock** – sets the camera's clock and time zone to Home Assistant's
   (the app may leave it on Beijing time). Press again after a DST change.
-- **Maintenance** – reboot and factory‑reset buttons (disabled by default).
+- **Maintenance** – reboot and factory‑reset buttons (disabled by default). A factory
+  reset also deletes the [add-ons](addons/) (see below).
 
 Everything except video runs over the camera's local command channel; the
 current settings are read back from the camera, so entity states are real.
@@ -63,6 +78,29 @@ ONVIF exposes generic motion only, not the separate person / face classes.
 
 Entities for things a model doesn't have (white light, status LED, motion
 detection) are not created when the camera reports it lacks them.
+
+## Web page and add-ons (optional)
+
+With root access over the LAN, the camera can do more than the stock firmware. Each
+improvement is an add-on, installed from a computer with
+`python3 addons/install.py CAMERA_IP install NAMES` (see [`addons/README.md`](addons/README.md)):
+
+- [`start-mods-at-boot`](addons/start-mods-at-boot/) – flashed once from the SD card, so the
+  other add-ons start at every boot.
+- [`web-page-on-port-80`](addons/web-page-on-port-80/) – a web page on the camera itself
+  (`http://CAMERA_IP/`): live video, PTZ, lens, presets, settings
+  ([`webapp/`](webapp/README.md)).
+- [`onvif-zoom-switches-lens`](addons/onvif-zoom-switches-lens/) – ONVIF zoom switches the lens.
+- [`speaker-volume-works`](addons/speaker-volume-works/) – the speaker volume really applies;
+  volume 0 silences everything, power-on prompts, siren and doorbell included.
+- [`better-voice-prompts`](addons/better-voice-prompts/) – clear spoken prompts instead of tones.
+
+A factory reset deletes `/app/userdata`, and the add-ons with it; the flashed boot hook and the
+voice prompts stay. Install the add-ons again with `addons/install.py`.
+
+Also in this repo: [`decode/PROTOCOL.md`](decode/PROTOCOL.md) (the camera's command protocol),
+[`firmware/`](firmware/README.md) (how the firmware works, and my camera's flash dumps,
+redacted, in [`firmware/original`](firmware/original/README.md)).
 
 ## Install
 
@@ -114,8 +152,9 @@ These cameras also speak **ONVIF on port 6688 out of the box**, with the same
 **ONVIF** integration (or Frigate, or any NVR) with no owner token at all — you
 get the video, a motion sensor and PTZ over the standard protocol. This custom
 integration adds the vendor‑only extras on top — including the **wide↔tele lens
-switch on dual‑lens models, which ONVIF can't do** — plus presets, OSD, motion
-toggle, speaker, sounds and clock sync. See [`firmware/README.md`](firmware/README.md#onvif--a-standard-protocol-enabled-by-default).
+switch on dual‑lens models, which stock ONVIF can't do** — plus presets, OSD, motion
+toggle, speaker, sounds and clock sync. (On a modded camera, ONVIF zoom does switch the
+lens: see [`addons/onvif-zoom-switches-lens`](addons/onvif-zoom-switches-lens/).) See [`firmware/README.md`](firmware/README.md#onvif--a-standard-protocol-enabled-by-default).
 
 ### Getting the owner token
 

@@ -204,5 +204,3 @@ Needs a live test:
 - Whether this/older unit enters QR‑scan state on reset (vs AP‑only).
 - Exact `<model>` dir and whether `/mnt/sd/wifi/ifcfg.wlan0` is honored without `.appcfg`.
 - Exact Tras wire bytes/crypto (only if someone insists on method 3).
-</content>
-</invoke>

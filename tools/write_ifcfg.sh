@@ -4,8 +4,8 @@
 # The camera firmware (app_config.sh, runs every boot) copies
 #   /mnt/sd/.appcfg/<MODEL>/ifcfg.wlan0  ->  /app/userdata/ifcfg.wlan0
 # and net_cfg turns that into wpa_supplicant.conf when STA mode starts. net_cfg also
-# references /mnt/sd/wifi/ifcfg.wlan0 directly. We write BOTH locations to maximize the
-# chance of a hit (one needs the model name, the other may not). See re/PROVISIONING.md.
+# references /mnt/sd/wifi/ifcfg.wlan0 directly. It writes BOTH locations to maximize the
+# chance of a hit (one needs the model name, the other may not). See firmware/PROVISIONING.md.
 #
 # Usage:
 #   ./write_ifcfg.sh <sd_mount_point> <SSID> <PASSWORD> [MODEL]

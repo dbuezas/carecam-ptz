@@ -1,11 +1,12 @@
 # SPIKE (login + read status only; sends NO movement command).
 # Tests whether a CareCam/ZJ-TRAS camera accepts a LOCAL login using the
 # OwnerToken from its own exported groupcfg.db, with no cloud.
-import glob, json, socket, struct, sys
+import glob, json, os, socket, struct, sys
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 HOST, PORT = sys.argv[1], 16668
-UP = "/private/tmp/claude-501/-Users-davidbuezas-code-icsee-ptz/d3ef8c78-3387-49dd-a6a9-d5c199a754a0/scratchpad/uploads"
+# Directory holding the camera's exported groupcfg.db / devcfg.db (searched recursively).
+UP = os.environ.get("CARECAM_DB_DIR", ".")
 grp = json.load(open(glob.glob(f"{UP}/**/groupcfg.db", recursive=True)[0]))
 dev = json.load(open(glob.glob(f"{UP}/**/devcfg.db", recursive=True)[0]))
 owner = grp["OwnerToken"]

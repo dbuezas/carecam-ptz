@@ -1,9 +1,9 @@
 # Switch dual-lens via METHOD 0x3450 {LenID}; grab RTSP frame each. Safe (no reboot/factory codes).
-import glob, json, socket, struct, subprocess, time
+import glob, json, os, socket, struct, subprocess, sys, time
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-HOST="192.168.178.107"; PORT=16668
-UP="/private/tmp/claude-501/-Users-davidbuezas-code-icsee-ptz/d3ef8c78-3387-49dd-a6a9-d5c199a754a0/scratchpad/uploads"
-OUT="/private/tmp/claude-501/-Users-davidbuezas-code-icsee-ptz/d3ef8c78-3387-49dd-a6a9-d5c199a754a0/scratchpad/apps/carecam"
+HOST=sys.argv[1]; PORT=16668
+UP=os.environ.get("CARECAM_DB_DIR", ".")    # dir with the exported groupcfg.db / devcfg.db
+OUT=os.environ.get("CARECAM_OUT_DIR", ".")  # where the RTSP snapshots are written
 grp=json.load(open(glob.glob(f"{UP}/**/groupcfg.db",recursive=True)[0])); dev=json.load(open(glob.glob(f"{UP}/**/devcfg.db",recursive=True)[0]))
 owner=grp["OwnerToken"]; k0=owner[:16].encode()
 RTSP=f"rtsp://admin:admin123456@{HOST}:8554/profile0"
