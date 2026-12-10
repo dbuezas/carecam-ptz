@@ -15,7 +15,9 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import CareCamConfigEntry
 from .coordinator import CareCamCoordinator, find_key
 from .entity import device_info
-from .protocol import CareCamError
+from . import stream
+from .video_entity import StreamEntity, streams_with
+from .protocol import RESOLUTIONS, CareCamError
 
 LENSES = {"wide": 0, "tele": 1}
 
@@ -51,6 +53,8 @@ async def async_setup_entry(
             CareCamNightVision(coordinator, entry),
             CareCamOrientation(coordinator, entry),
             CareCamPreset(coordinator, entry),
+            CareCamCruise(coordinator, entry),
+            *_stream_selects(coordinator, entry),
         ]
     )
     platform = entity_platform.async_get_current_platform()
@@ -103,6 +107,46 @@ class CareCamOrientation(_Base):
         await self.coordinator.async_request_refresh()
 
 
+class CareCamStreamSelect(StreamEntity, SelectEntity):
+    """One video setting of one stream with a fixed list of choices (see stream.py).
+    A choice the camera does not take raises, and the state stays on what it really has."""
+
+    def __init__(self, coordinator, entry, sid: int, field: stream.Field, choices, icon: str) -> None:
+        super().__init__(coordinator, entry, sid, field, icon)
+        self._choices = choices
+
+    def _map(self) -> dict[str, int]:
+        return self._choices(self._stream())
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._map())
+
+    @property
+    def current_option(self) -> str | None:
+        return next((k for k, v in self._map().items() if v == self._value), None)
+
+    async def async_select_option(self, option: str) -> None:
+        await self._apply(self._map()[option])
+
+
+def _stream_selects(coordinator, entry) -> list[CareCamStreamSelect]:
+    """The video selects of every stream that reports them, each with the choices it
+    supports; a setting with a single choice is not an entity."""
+    specs = [
+        (stream.RESOLUTION, lambda s: {n: RESOLUTIONS[n] for n in stream.resolution_options(s)}, "mdi:video-high-definition"),
+        (stream.CODEC, lambda s: {n: stream.CODECS[n] for n in stream.codec_options(s)}, "mdi:file-video"),
+        (stream.BITRATE, lambda s: {f"{k} kbit/s": lvl for lvl, k in stream.BITRATE_KBPS.items()}, "mdi:speedometer"),
+        (stream.RATE, lambda s: dict(stream.RATE_CONTROL), "mdi:chart-bell-curve"),
+    ]
+    return [
+        CareCamStreamSelect(coordinator, entry, sid, f, choices, icon)
+        for f, choices, icon in specs
+        for sid, s in streams_with(coordinator, f)
+        if len(choices(s)) > 1
+    ]
+
+
 class CareCamLensSelect(_Base):
     _attr_translation_key = "lens"
     _attr_name = "Lens"
@@ -147,6 +191,56 @@ class CareCamNightVision(_Base):
         except CareCamError as err:
             raise HomeAssistantError(f"night vision failed: {err}") from err
         await self.coordinator.async_request_refresh()
+
+
+CRUISE_STOP = "Stop"
+
+
+class CareCamCruise(_Base):
+    """Start a PTZ cruise (patrol between presets) or stop it.
+
+    Cruises are made in the vendor app; they come from the config's
+    PresetSetting.Cruises. 3428 PTZType 2 starts one, PTZType 3 stops any PTZ
+    action. The camera can't report which cruise runs, so there is no state."""
+
+    _attr_translation_key = "ptz_cruise"
+    _attr_name = "PTZ cruise"
+    _attr_icon = "mdi:routes"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry, "ptz_cruise")
+
+    def _cruises(self) -> dict[str, str]:
+        """Option label -> CruiseID."""
+        cruises: dict[str, str] = {}
+        for c in find_key((self.coordinator.data or {}).get("ptz"), "Cruises") or []:
+            if not isinstance(c, dict) or c.get("CruiseID") is None:
+                continue
+            cid = str(c["CruiseID"])
+            name = str(c.get("CruiseName") or "").strip()
+            cruises[f"{cid}: {name}" if name else cid] = cid
+        return cruises
+
+    @property
+    def options(self) -> list[str]:
+        return [CRUISE_STOP, *self._cruises()]
+
+    @property
+    def current_option(self) -> str | None:
+        return None  # the camera does not say which cruise (if any) is running
+
+    async def async_select_option(self, option: str) -> None:
+        if option == CRUISE_STOP:
+            body = {"PTZType": "3"}
+        else:
+            cid = self._cruises().get(option)
+            if cid is None:
+                raise HomeAssistantError(f"unknown cruise {option!r}")
+            body = {"PTZType": "2", "CruiseID": cid}
+        try:
+            await self._entry.runtime_data.session.send(M_PTZ, body)
+        except CareCamError as err:
+            raise HomeAssistantError(f"cruise failed: {err}") from err
 
 
 class CareCamPreset(_Base):

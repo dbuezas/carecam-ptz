@@ -29,6 +29,8 @@ from .inner import (
     inner_open_body,
     iot_open,
 )
+from . import stream
+from .video_entity import StreamEntity, streams_with
 from .protocol import CareCamError
 
 
@@ -121,9 +123,17 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     data = coordinator.data or {}
     async_add_entities(
-        CareCamSwitchEntity(coordinator, entry, s)
-        for s in SWITCHES
-        if s.supported(data) is not False
+        [
+            *(
+                CareCamSwitchEntity(coordinator, entry, s)
+                for s in SWITCHES
+                if s.supported(data) is not False
+            ),
+            *(
+                CareCamSmartEncoding(coordinator, entry, sid)
+                for sid, _ in streams_with(coordinator, stream.SMART)
+            ),
+        ]
     )
 
 
@@ -167,3 +177,20 @@ class CareCamSwitchEntity(CoordinatorEntity[CareCamCoordinator], SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._apply(False)
+
+
+class CareCamSmartEncoding(StreamEntity, SwitchEntity):
+    """The encoder's own "smart" mode (SmartEncFlag) of one stream (see stream.py)."""
+
+    def __init__(self, coordinator, entry, sid: int) -> None:
+        super().__init__(coordinator, entry, sid, stream.SMART, "mdi:auto-fix")
+
+    @property
+    def is_on(self) -> bool | None:
+        return None if self._value is None else self._value == 1
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._apply(1)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._apply(0)

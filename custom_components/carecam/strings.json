@@ -54,11 +54,41 @@
       },
       "ptz_preset": {
         "name": "PTZ preset"
+      },
+      "resolution": {
+        "name": "Resolution"
+      },
+      "ptz_cruise": {
+        "name": "PTZ cruise"
+      },
+      "codec": {
+        "name": "Codec"
+      },
+      "bitrate": {
+        "name": "Bitrate"
+      },
+      "rate_control": {
+        "name": "Rate control"
+      },
+      "stream_resolution": {
+        "name": "{stream} resolution"
+      },
+      "stream_codec": {
+        "name": "{stream} codec"
+      },
+      "stream_bitrate": {
+        "name": "{stream} bitrate"
+      },
+      "stream_rate_control": {
+        "name": "{stream} rate control"
       }
     },
     "number": {
       "speaker_volume": {
         "name": "Speaker volume"
+      },
+      "frame_rate": {
+        "name": "Frame rate"
       },
       "ptz_speed": {
         "name": "PTZ speed"
@@ -68,6 +98,15 @@
       },
       "white_light_duration": {
         "name": "White light duration"
+      },
+      "keyframe_interval": {
+        "name": "Keyframe interval"
+      },
+      "stream_frame_rate": {
+        "name": "{stream} frame rate"
+      },
+      "stream_keyframe_interval": {
+        "name": "{stream} keyframe interval"
       }
     },
     "switch": {
@@ -88,6 +127,12 @@
       },
       "show_video_name": {
         "name": "Show name on video"
+      },
+      "smart_encoding": {
+        "name": "Smart encoding"
+      },
+      "stream_smart_encoding": {
+        "name": "{stream} smart encoding"
       }
     },
     "sensor": {
@@ -133,6 +178,9 @@
       },
       "sync_clock": {
         "name": "Sync clock"
+      },
+      "ptz_self_check": {
+        "name": "PTZ self-check"
       }
     },
     "media_player": {
@@ -148,6 +196,11 @@
     "light": {
       "white_light": {
         "name": "White light"
+      }
+    },
+    "binary_sensor": {
+      "ptz_moving": {
+        "name": "PTZ moving"
       }
     }
   },

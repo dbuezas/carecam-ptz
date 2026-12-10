@@ -17,6 +17,8 @@ from . import CareCamConfigEntry
 from .coordinator import CareCamCoordinator
 from .entity import device_info
 from .inner import ability
+from . import stream
+from .video_entity import StreamEntity, streams_with
 from .protocol import CareCamError
 
 M_SET_VOLUME = "34b0"
@@ -32,6 +34,7 @@ async def async_setup_entry(
         CareCamVolume(coordinator, entry),
         CareCamPtzSpeed(entry),
         CareCamPtzStep(entry),
+        *_stream_numbers(coordinator, entry),
     ]
     if ability(coordinator.data, "LampAbility") is not False:  # same rule as the light
         entities.append(CareCamLightMinutes(entry))
@@ -133,6 +136,39 @@ class CareCamPtzSpeed(RestoreNumber):
         self._attr_native_value = value
         self._entry.runtime_data.session.speed = str(int(value))
         self.async_write_ha_state()
+
+
+class CareCamStreamNumber(StreamEntity, NumberEntity):
+    """One numeric video setting of one stream (see stream.py). A value the camera
+    does not take raises, and the state stays on what it really has."""
+
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator, entry, sid: int, field: stream.Field, lo: int, hi: int, unit: str, icon: str) -> None:
+        super().__init__(coordinator, entry, sid, field, icon)
+        self._attr_native_min_value, self._attr_native_max_value = lo, hi
+        self._attr_native_unit_of_measurement = unit
+
+    @property
+    def native_value(self) -> float | None:
+        return None if self._value is None else float(self._value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._apply(int(value))
+
+
+def _stream_numbers(coordinator, entry) -> list[CareCamStreamNumber]:
+    specs = [
+        # the camera's ONVIF options: frame rate 1-30, GOP length 1-400 (it clamps above)
+        (stream.FRAME_RATE, 1, 30, "fps", "mdi:filmstrip"),
+        (stream.KEYFRAME, 1, 400, "frames", "mdi:key-variant"),
+    ]
+    return [
+        CareCamStreamNumber(coordinator, entry, sid, f, lo, hi, unit, icon)
+        for f, lo, hi, unit, icon in specs
+        for sid, _ in streams_with(coordinator, f)
+    ]
 
 
 class CareCamVolume(CoordinatorEntity[CareCamCoordinator], NumberEntity):

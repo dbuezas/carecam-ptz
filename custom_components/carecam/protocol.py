@@ -13,19 +13,48 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import struct
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+_LOGGER = logging.getLogger(__name__)
 
 PORT = 16668
 
 # METHOD codes (from libbusiness.so; the 0x34xx JSON family, confirmed live)
 M_LOGIN = "3114"
 M_PTZ = "3428"
+M_PTZ_STATUS = "34c4"  # GetPeerPtzStatus: BODY {"Status": "1"} while the motors run
 M_LENS = "3450"
+M_SET_VIDEO_PARAM = "3418"  # Cmd_SetPeerVideoParam: resolution/fps/bitrate for a stream
+
+# Resolution codes from CameraResolutionAbility (app enum); ResolutionAbility on each
+# Streamer is a bitmask of the codes that model supports.
+RESOLUTIONS = {
+    "240p": 4096,
+    "360p": 1,
+    "480p": 2,
+    "720p": 4,
+    "960p": 8,
+    "1080p": 16,
+    "1200p": 32,
+    "300w": 64,
+    "400w": 128,
+    "500w": 256,
+    "4k": 512,
+    "8k": 1024,
+    "1440p": 2048,
+}
+
+
 # Directions for PTZ BODY "PTZControl" (strings); "0" stops.
-# Step is the distance: the app sends 360 (keep turning until stopped) and speed 7.
-MOVE_STEP, MOVE_SPEED = "360", "7"
+# Step is the distance a move travels (Step 360 = a full turn), and a move with a
+# small Step self-completes on its own. "Keep turning until a stop" (Step 360 +
+# a later stop) is fragile: a lost/late stop runs the camera a full circle. So a
+# held move is driven as a loop of small self-completing steps instead (see move()).
+CONT_STEP = "15"  # per step of a held move; ~0.45s of motion, so a lost stop barely drifts
+MOVE_SPEED = "7"
 PTZ_UP, PTZ_DOWN, PTZ_LEFT, PTZ_RIGHT, PTZ_STOP = "1", "2", "3", "4", "0"
 
 
@@ -172,7 +201,7 @@ class CareCamClient:
         """Nudge: move in a direction, then stop."""
         await self._send(
             M_PTZ,
-            {"PTZType": "0", "PTZControl": direction, "Step": MOVE_STEP, "Speed": MOVE_SPEED},
+            {"PTZType": "0", "PTZControl": direction, "Step": CONT_STEP, "Speed": MOVE_SPEED},
         )
         await asyncio.sleep(seconds)
         await self._send(
@@ -197,14 +226,15 @@ class CareCamSession:
     ("bad reply"), so every command goes through this single queue instead.
     """
 
-    AUTO_STOP = 30.0  # seconds: stop a held move if the release never arrives
+    MAX_MOVE = 20.0  # seconds: a held move stops itself if the release never arrives
 
     def __init__(self, host: str, owner_token: str) -> None:
         self._host = host
         self._token = owner_token
         self._client: CareCamClient | None = None
         self._lock = asyncio.Lock()
-        self._auto_stop: asyncio.TimerHandle | None = None
+        self._ptz_want: str | None = None  # direction a held move keeps going in, or None
+        self._ptz_task: asyncio.Task | None = None
         self.speed = "4"  # PTZ speed 1..8; set by the PTZ speed number entity
         self.step = "8"  # distance per tap-nudge (Step 360 = a full turn)
         self.light_minutes = 10  # white light "on" time; set by its number entity
@@ -240,28 +270,69 @@ class CareCamSession:
             await self._client.close()
             self._client = None
 
-    def _cancel_auto_stop(self) -> None:
-        if self._auto_stop is not None:
-            self._auto_stop.cancel()
-            self._auto_stop = None
+    async def _ptz_status(self) -> str | None:
+        """34c4 -> "1" while the motors run, "0" when stopped (None on error)."""
+        got: dict = {}
+
+        async def act(c: CareCamClient) -> None:
+            reply = await c._send(M_PTZ_STATUS, {})
+            got["s"] = str(reply.get("BODY", {}).get("Status"))
+
+        try:
+            await self._run(act)
+        except CareCamError:
+            return None
+        return got.get("s")
+
+    async def _ptz_loop(self) -> None:
+        """Drive a held move as a chain of small self-completing steps.
+
+        Each step moves a short, known distance and stops on its own, so a
+        dropped stop can never run the camera a full turn: releasing just clears
+        _ptz_want and the loop stops sending. One wanted value, reconciled here.
+        """
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        try:
+            while self._ptz_want is not None and loop.time() - start < self.MAX_MOVE:
+                direction, speed = self._ptz_want, self.speed
+                await self._run(
+                    lambda c: c._send(
+                        M_PTZ,
+                        {"PTZType": "0", "PTZControl": direction,
+                         "Step": CONT_STEP, "Speed": speed},
+                    )
+                )
+                # wait for this step to self-complete (seen moving, then stopped),
+                # but bail out at once when the direction changes or a stop arrives
+                moved = False
+                deadline = loop.time() + 2.0
+                while self._ptz_want == direction and loop.time() < deadline:
+                    await asyncio.sleep(0.1)
+                    st = await self._ptz_status()
+                    if st == "1":
+                        moved = True
+                    elif st == "0" and moved:
+                        break
+        except CareCamError as err:  # nobody awaits this task: log here, or the error is lost
+            _LOGGER.warning("PTZ move stopped: %s", err)
+        finally:
+            self._ptz_task = None
 
     async def move(self, direction: str) -> None:
-        """Start moving and keep going until stop() (or the safety auto-stop)."""
-        self._cancel_auto_stop()
-        speed = self.speed
-        await self._run(
-            lambda c: c._send(
-                M_PTZ,
-                {"PTZType": "0", "PTZControl": direction, "Step": MOVE_STEP, "Speed": speed},
-            )
-        )
-        loop = asyncio.get_running_loop()
-        self._auto_stop = loop.call_later(
-            self.AUTO_STOP, lambda: loop.create_task(self.stop())
-        )
+        """Keep moving in `direction` until stop(). Driven as self-completing
+        steps, so a lost stop drifts at most one small step, never a full turn."""
+        self._ptz_want = direction
+        if self._ptz_task is None or self._ptz_task.done():
+            self._ptz_task = asyncio.get_running_loop().create_task(self._ptz_loop())
 
     async def stop(self) -> None:
-        self._cancel_auto_stop()
+        # Clear the wanted direction first: the loop stops sending on its own, so
+        # this does not depend on the stop command below reaching the camera.
+        self._ptz_want = None
+        task = self._ptz_task
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
         await self._run(
             lambda c: c._send(
                 M_PTZ,
@@ -272,7 +343,7 @@ class CareCamSession:
     async def nudge(self, direction: str, seconds: float = 0) -> None:
         """One small step. Step (not time) sets the distance, so a single move
         command of a small Step self-completes — no continuous move + stop."""
-        self._cancel_auto_stop()
+        self._ptz_want = None  # a tap cancels any held move in progress
         step, speed = self.step, self.speed
         await self._run(
             lambda c: c._send(
@@ -346,6 +417,9 @@ class CareCamSession:
         return result.get("body", {})
 
     async def close(self) -> None:
-        self._cancel_auto_stop()
+        self._ptz_want = None
+        task = self._ptz_task
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
         async with self._lock:
             await self._drop()

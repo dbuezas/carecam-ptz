@@ -7,12 +7,21 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CONF_OWNER_TOKEN
+from .const import (
+    CONF_OWNER_TOKEN,
+    CONF_RTSP_PASS,
+    CONF_RTSP_USER,
+    DEFAULT_RTSP_PASS,
+    DEFAULT_RTSP_USER,
+)
 from .coordinator import CareCamCoordinator
+from .onvif import OnvifReader
 from .protocol import CareCamSession
 
 PLATFORMS = [
+    Platform.BINARY_SENSOR,
     Platform.CAMERA,
     Platform.BUTTON,
     Platform.LIGHT,
@@ -37,7 +46,13 @@ class CareCamData:
 
 async def async_setup_entry(hass: HomeAssistant, entry: CareCamConfigEntry) -> bool:
     session = CareCamSession(entry.data[CONF_HOST], entry.data[CONF_OWNER_TOKEN])
-    coordinator = CareCamCoordinator(hass, session)
+    onvif = OnvifReader(  # same login as RTSP: the camera has one user list for both
+        async_get_clientsession(hass),
+        entry.data[CONF_HOST],
+        entry.data.get(CONF_RTSP_USER, DEFAULT_RTSP_USER),
+        entry.data.get(CONF_RTSP_PASS, DEFAULT_RTSP_PASS),
+    )
+    coordinator = CareCamCoordinator(hass, session, onvif)
     entry.runtime_data = CareCamData(session=session, coordinator=coordinator)
     # first read may fail if the camera is briefly busy; entities still load
     await coordinator.async_config_entry_first_refresh()

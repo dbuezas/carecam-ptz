@@ -8,6 +8,8 @@ from typing import Any
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from . import stream
+from .onvif import OnvifReader
 from .protocol import CareCamError, CareCamSession
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,23 +45,37 @@ def find_key(obj: Any, key: str) -> Any:
 class CareCamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Reads status and the camera config (for real entity states)."""
 
-    def __init__(self, hass, session: CareCamSession) -> None:
+    def __init__(self, hass, session: CareCamSession, onvif: OnvifReader | None = None) -> None:
         super().__init__(
             hass, _LOGGER, name="carecam", update_interval=timedelta(minutes=2)
         )
         self._session = session
+        self._onvif = onvif
+
+    async def _read_config(self) -> dict[str, Any]:
+        return await self._session.send(
+            M_CONFIG, {"Items": [{"ConfType": CONF_CAMERA, "Sign": 0}]}
+        )
+
+    async def _encoders(self) -> list | None:
+        return await self._onvif.encoders() if self._onvif else None
+
+    async def read_streams(self) -> dict[int, dict]:
+        """Both sources read now (stream.merge): used to check a video setting took."""
+        cfg = await self._read_config()
+        return stream.merge((cfg.get("Camera") or {}).get("Streamers"), await self._encoders())
 
     async def _async_update_data(self) -> dict[str, Any]:
         data: dict[str, Any] = {}
         try:
             data["network"] = await self._session.send(M_NETWORK)
             data["tfcard"] = await self._session.send(M_TFCARD)
-            cfg = await self._session.send(
-                M_CONFIG, {"Items": [{"ConfType": CONF_CAMERA, "Sign": 0}]}
-            )
+            cfg = await self._read_config()
         except CareCamError as err:
             raise UpdateFailed(str(err)) from err
         data["camera"] = cfg.get("Camera", {})
+        # each stream's video settings: ONVIF where it answers, else the config alone
+        data["streams"] = stream.merge(data["camera"].get("Streamers"), await self._encoders())
         data["device"] = cfg.get("Device", {})
         data["ptz"] = cfg.get("PresetSetting", {})
         data["in_iot"] = cfg.get("InAIIoT", {})

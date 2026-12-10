@@ -42,6 +42,7 @@ async def async_setup_entry(
         names = []
     entities += [CareCamSoundButton(entry, name) for name in names]
     entities.append(CareCamSyncClockButton(entry))
+    entities.append(CareCamPtzSelfCheckButton(entry))
     entities += [
         CareCamMaintButton(
             entry, "reboot", "Reboot", "3412", {"ChannelID": 0}, "mdi:restart"
@@ -105,6 +106,30 @@ class CareCamSyncClockButton(ButtonEntity):
         except CareCamError as err:
             raise HomeAssistantError(f"sync clock failed: {err}") from err
         await self._entry.runtime_data.coordinator.async_request_refresh()
+
+
+class CareCamPtzSelfCheckButton(ButtonEntity):
+    """Recalibrate the PTZ motors (the app's "PTZ self-check", 3448, empty body).
+
+    The camera has no position encoder, so if pan/tilt drift after a bump, this
+    runs it to its end stops and back. Takes a few seconds; the image moves."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "ptz_self_check"
+    _attr_name = "PTZ self-check"
+    _attr_icon = "mdi:axis-arrow"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry: CareCamConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.unique_id}_ptz_self_check"
+        self._attr_device_info = device_info(entry)
+
+    async def async_press(self) -> None:
+        try:
+            await self._entry.runtime_data.session.send("3448", {})
+        except CareCamError as err:
+            raise HomeAssistantError(f"PTZ self-check failed: {err}") from err
 
 
 class CareCamMaintButton(ButtonEntity):
