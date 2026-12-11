@@ -9,6 +9,7 @@ Optional improvements for the CareCam (Fullhan FH8626V100). Each one is a folder
 | [`onvif-zoom-switches-lens`](onvif-zoom-switches-lens/) | ONVIF zoom switches the lens: zoom in = tele, zoom out = wide (Home Assistant ONVIF, NVRs). |
 | [`speaker-volume-works`](speaker-volume-works/) | The speaker volume set in the page, Home Assistant or the app really changes the speaker (stock: always full level). Volume 0 = silent, power-on prompts, siren and doorbell included (with `better-voice-prompts`). |
 | [`better-voice-prompts`](better-voice-prompts/) | Clear spoken prompts ("Connecting.", "Connected.", ...) instead of tones. Does not need `start-mods-at-boot`. |
+| [`wifi-repeater`](wifi-repeater/) | The camera repeats its Wi-Fi as a second network, on the same home network: clients get home addresses, `.local` names work. Set its name and password with `install.py CAMERA_IP repeater NAME`. |
 
 Tested on my own camera (2026-12-11). On another firmware version the tools check first and refuse
 instead of guessing: see each README.
