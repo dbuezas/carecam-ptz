@@ -259,7 +259,34 @@ function Device() {
         <Button class="g" onClick={setClock}>Set time from this computer</Button>
         <Button class="d" onClick={reboot}>Reboot</Button>
       </div>
+      <AddonSwitch name="wifi-repeater" title="Wi-Fi repeater" />
+      <AddonSwitch name="lights-only-when-watched" title="Lights only when watched"
+        note="At night the infrared light stays off while no one watches the video and nothing is recorded to the SD card. It comes on a few seconds after someone starts watching." />
     </>
+  );
+}
+
+// An add-on's on/off switch: its config file (key=value lines) through carecam_ws's GET/PUT /addon/NAME on port 80
+// (no login). Shown only if the add-on is installed (GET answers 200). The file on the camera is the truth: each reply
+// replaces `conf`, and the switch is put back to it after each save.
+function AddonSwitch(p: { name: string; title: string; note?: string }) {
+  const [conf, setConf] = createSignal<Record<string, string> | null>(null);
+  const req = async (body?: string) => {
+    const r = await fetch(`http://${location.hostname}/addon/${p.name}`, { method: body ? "PUT" : "GET", body });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    setConf(Object.fromEntries((await r.text()).split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])));
+  };
+  void req().catch(() => {});
+  const on = () => conf()?.enabled != "0"; // a missing key means on
+  return (
+    <Show when={conf()}>
+      <h3>{p.title}</h3>
+      <Row label="On">
+        <input type="checkbox" checked={on()}
+          onChange={(e) => { const el = e.currentTarget; void req("enabled=" + (el.checked ? 1 : 0)).catch((x) => toast(String(x))).then(() => (el.checked = on())); }} />
+      </Row>
+      <Show when={p.note}><p class="dim">{p.note}</p></Show>
+    </Show>
   );
 }
 

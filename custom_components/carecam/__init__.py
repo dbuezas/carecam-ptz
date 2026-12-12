@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
@@ -19,7 +19,7 @@ from .const import (
 from .coordinator import CareCamCoordinator
 from .onvif import OnvifReader
 from .protocol import CareCamSession
-from .wifi_repeater import WifiRepeaterCoordinator
+from .addon import ADDONS, AddonCoordinator
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -43,7 +43,8 @@ class CareCamData:
 
     session: CareCamSession
     coordinator: CareCamCoordinator
-    wifi_repeater: WifiRepeaterCoordinator | None = None  # with the wifi-repeater add-on
+    # the add-ons with settings that the camera has, by name
+    addons: dict[str, AddonCoordinator] = field(default_factory=dict)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CareCamConfigEntry) -> bool:
@@ -58,11 +59,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: CareCamConfigEntry) -> b
     entry.runtime_data = CareCamData(session=session, coordinator=coordinator)
     # first read may fail if the camera is briefly busy; entities still load
     await coordinator.async_config_entry_first_refresh()
-    repeater = WifiRepeaterCoordinator(hass, entry)
-    found = await repeater.async_probe()
-    if found is None:  # the bridge did not answer clearly: ask again later
-        entry.async_on_unload(repeater.async_probe_later())
-    entry.runtime_data.wifi_repeater = repeater if found else None
+    for name in ADDONS:
+        addon = AddonCoordinator(hass, entry, name)
+        found = await addon.async_probe()
+        if found is None:  # the bridge did not answer clearly: ask again later
+            entry.async_on_unload(addon.async_probe_later())
+        if found:
+            entry.runtime_data.addons[name] = addon
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

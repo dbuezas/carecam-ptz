@@ -9,7 +9,8 @@
  *                             low streams' real frame rate etc. can be read)
  * A plain GET (no Upgrade) gets the page file, if one was given.
  *   GET /addons          the installed add-ons (../../addons), one name per line: the files in /app/userdata/boot.d
- *   GET/PUT /addon/wifi-repeater   that add-on's config, key=value lines; PUT merges the keys it sends
+ *   GET/PUT /addon/NAME  the config of add-on NAME (wifi-repeater, lights-only-when-watched), key=value lines; PUT
+ *                        merges the keys it sends
  *
  *   carecam_ws [port [page.htm]]        default port 80
  *
@@ -298,11 +299,17 @@ static char *addons_list(char *e, char *end)
 	return e;
 }
 
-/* GET / PUT /addon/wifi-repeater: the config of ../../addons/wifi-repeater (key=value lines, which repeaterd reads
- * every 5 s). PUT sends some keys and gets the whole file back; the other keys stay. The file is written to a new
- * file, then renamed over the old one, so repeaterd never reads half of it. No login: port 1300 already gives anyone
- * on the network a root shell (../../firmware/README.md). 404 while the add-on is not installed. */
-#define REPCONF "/app/userdata/repeater.conf"
+/* GET / PUT /addon/NAME: the config of the add-on ../../addons/NAME (key=value lines, which the add-on rereads by
+ * itself). PUT sends some keys and gets the whole file back; the other keys stay. The file is written to a new file,
+ * then renamed over the old one, so the add-on never reads half of it. No login: port 1300 already gives anyone on
+ * the network a root shell (../../firmware/README.md). 404 while the add-on is not installed. */
+static const struct {
+	const char *name, *boot, *conf; /* the add-on, its boot step, its config file */
+} addon_confs[] = {
+	{"wifi-repeater", "/app/userdata/boot.d/wifi-repeater.sh", "/app/userdata/repeater.conf"},
+	{"lights-only-when-watched", "/app/userdata/boot.d/lights-only-when-watched.sh",
+	 "/app/userdata/lights-only-when-watched.conf"},
+};
 static size_t keylen(const char *l) /* "key=..." -> length of key; 0 if the line has no key */
 {
 	size_t i = 0;
@@ -320,9 +327,9 @@ static int body_has_key(char *b, const char *l, size_t kl)
 		if (keylen(b) == kl && !xstrncmp(b, l, kl)) return 1;
 	return 0;
 }
-static int read_conf(char *buf, size_t size) /* the file, NUL-terminated; empty if there is none */
+static int read_conf(const char *path, char *buf, size_t size) /* the file, NUL-terminated; empty if there is none */
 {
-	int f = xopen(REPCONF, O_RDONLY);
+	int f = xopen(path, O_RDONLY);
 	word n = f < 0 ? 0 : xread(f, buf, size - 1);
 	if (f >= 0) xclose(f);
 	buf[n > 0 ? n : 0] = 0;
@@ -331,9 +338,15 @@ static int read_conf(char *buf, size_t size) /* the file, NUL-terminated; empty 
 /* A PUT whose body has not all arrived yet returns without an answer: http() runs again when more arrives. */
 static void addon_conf(struct conn *k, char *req, int put)
 {
-	static char cur[1100], out[2200];
-	char *e;
-	int f = xopen("/app/userdata/boot.d/wifi-repeater.sh", O_RDONLY);
+	static char cur[1100], out[2200], tmp[80];
+	char *e, *name = req + 11; /* after "GET /addon/" or "PUT /addon/" */
+	int a = sizeof addon_confs / sizeof *addon_confs, f = -1;
+	while (a-- > 0) {
+		size_t n = xstrcspn(addon_confs[a].name, "");
+		if (!xstrncmp(name, addon_confs[a].name, n) && name[n] == ' ') break;
+	}
+	const char *conf = a >= 0 ? addon_confs[a].conf : 0;
+	if (a >= 0) f = xopen(addon_confs[a].boot, O_RDONLY);
 	if (f < 0) {
 		sendall(k->c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 64);
 		return drop(k);
@@ -354,7 +367,7 @@ static void addon_conf(struct conn *k, char *req, int put)
 			sendall(k->c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 66);
 			return drop(k);
 		}
-		read_conf(cur, sizeof cur);
+		read_conf(conf, cur, sizeof cur);
 		e = out;
 		for (char *l = cur; *l; l = nextl(l)) {
 			size_t n = xstrcspn(l, "\n"), kl = keylen(l);
@@ -366,15 +379,16 @@ static void addon_conf(struct conn *k, char *req, int put)
 			sendall(k->c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 66);
 			return drop(k);
 		}
-		f = (int)S3(SYS_open, REPCONF ".new", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+		xstpcpy(xstpcpy(tmp, conf), ".new");
+		f = (int)S3(SYS_open, tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
 		ok = f >= 0 && xwrite(f, out, e - out) == e - out && !S1(SYS_fsync, f);
 		if (f >= 0) xclose(f);
-		if (!ok || S2(SYS_rename, REPCONF ".new", REPCONF)) {
+		if (!ok || S2(SYS_rename, tmp, conf)) {
 			sendall(k->c, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 76);
 			return drop(k);
 		}
 	}
-	int n = read_conf(cur, sizeof cur);
+	int n = read_conf(conf, cur, sizeof cur);
 	e = xstpcpy(out, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
 	xmemcpy(e, cur, n);
 	sendall(k->c, out, e + n - out);
@@ -384,8 +398,8 @@ static void addon_conf(struct conn *k, char *req, int put)
 static void http(struct conn *k)
 {
 	char *req = (char *)k->in, *key = xstrstr(req, "Sec-WebSocket-Key:");
-	if (!xstrncmp(req, "GET /addon/wifi-repeater ", 25)) return addon_conf(k, req, 0);
-	if (!xstrncmp(req, "PUT /addon/wifi-repeater ", 25)) return addon_conf(k, req, 1);
+	if (!xstrncmp(req, "GET /addon/", 11)) return addon_conf(k, req, 0);
+	if (!xstrncmp(req, "PUT /addon/", 11)) return addon_conf(k, req, 1);
 	if (!xstrncmp(req, "GET /addons ", 12)) {
 		static char r[1200];
 		char *e = xstpcpy(r, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");

@@ -1,8 +1,8 @@
-"""The wifi-repeater add-on (addons/wifi-repeater): its config, for a switch and its network's name and password.
+"""Add-ons with settings (addons/wifi-repeater, addons/lights-only-when-watched): their config files.
 
-The web-page-on-port-80 bridge serves the add-on's config file on port 80: GET /addon/wifi-repeater answers its
-key=value lines; PUT with some key=value lines sets those keys and answers the whole new file. No login (the
-camera has none). The add-on applies a change within 5 s.
+The web-page-on-port-80 bridge serves an add-on's config file on port 80: GET /addon/NAME answers its key=value
+lines; PUT with some key=value lines sets those keys and answers the whole new file. No login (the camera has
+none). The add-ons reread their file by themselves.
 """
 
 from __future__ import annotations
@@ -29,7 +29,9 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-PATH = "/addon/wifi-repeater"
+WIFI_REPEATER = "wifi-repeater"
+LIGHTS_ONLY_WHEN_WATCHED = "lights-only-when-watched"
+ADDONS = {WIFI_REPEATER: "Wi-Fi repeater", LIGHTS_ONLY_WHEN_WATCHED: "Lights only when watched"}
 POLL_INTERVAL = timedelta(seconds=60)
 PROBE_AGAIN = 300  # s, when the bridge did not answer clearly at setup
 TIMEOUT = aiohttp.ClientTimeout(total=5)
@@ -58,22 +60,23 @@ def format_conf(changes: dict[str, str]) -> str:
 
 
 def is_enabled(conf: dict[str, str]) -> bool:
-    """As repeaterd reads it: on unless "enabled" is exactly 0 (missing means on)."""
+    """As the add-ons read it: on unless "enabled" is exactly 0 (missing means on)."""
     return conf.get(KEY_ENABLED, "1") != "0"
 
 
-class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
-    """Polls the repeater config of one camera."""
+class AddonCoordinator(DataUpdateCoordinator[dict[str, str]]):
+    """Polls the config of one add-on of one camera."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, addon: str) -> None:
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
-            name=f"{DOMAIN} {entry.title} Wi-Fi repeater",
+            name=f"{DOMAIN} {entry.title} {addon}",
             update_interval=POLL_INTERVAL,
         )
-        self._url = f"http://{entry.data[CONF_HOST]}{PATH}"
+        self.addon = addon
+        self._url = f"http://{entry.data[CONF_HOST]}/addon/{addon}"
 
     async def _request(self, method: str, body: str | None = None) -> tuple[int, str]:
         session = async_get_clientsession(self.hass)
@@ -150,16 +153,17 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
         self.async_set_updated_data(parse_conf(text))
 
 
-class WifiRepeaterEntity(CoordinatorEntity[WifiRepeaterCoordinator]):
-    """An entity of the repeater add-on, on the camera's device."""
+class AddonEntity(CoordinatorEntity[AddonCoordinator]):
+    """An entity of an add-on (one key of its config), on the camera's device."""
 
     _attr_has_entity_name = True
     key: str
 
-    def __init__(self, coordinator: WifiRepeaterCoordinator) -> None:
+    def __init__(self, coordinator: AddonCoordinator) -> None:
         super().__init__(coordinator)
         entry = coordinator.config_entry
-        self._attr_unique_id = f"{entry.unique_id}_wifi_repeater_{self.key}"
+        slug = coordinator.addon.replace("-", "_")
+        self._attr_unique_id = f"{entry.unique_id}_{slug}_{self.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.unique_id or entry.entry_id)}
         )
