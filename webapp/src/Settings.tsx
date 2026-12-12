@@ -1,6 +1,6 @@
 import { createSignal, For, Index, Show, type JSX } from "solid-js";
 import { cam, camNow, device, findKey, listOf, readConfig, setDevice, type Config, type Val } from "./state";
-import { Editor, Check, Num, Pick, Row, Button, toast, type Json } from "./ui";
+import { Editor, Check, Num, Pick, Row, Button, toast, cached, remember, type Json } from "./ui";
 import { PtzOptions } from "./Ptz";
 import { setLens } from "./Lens";
 import { encoders } from "./onvif";
@@ -45,7 +45,7 @@ function Image() {
     }
   };
   return (
-    <Editor load={load} save={save}>
+    <Editor id="Image" load={load} save={save}>
       {(want, b) => {
         // the camera's config is untyped JSON at the Editor's boundary (the Editor renders this only once it is loaded)
         const d = () => want() as unknown as Data;
@@ -91,7 +91,7 @@ function Video() {
     }
   };
   return (
-    <Editor load={load} save={save}>
+    <Editor id="Video" load={load} save={save}>
       {(want, b) => {
         // the camera's config is untyped JSON at the Editor's boundary (the Editor renders this only once it is loaded)
         const d = () => want() as unknown as Data;
@@ -134,7 +134,8 @@ function Video() {
 }
 
 function Audio() {
-  const [sounds, setSounds] = createSignal<string[]>([]);
+  const [sounds, setSounds0] = createSignal<string[]>(cached<string[]>("sounds") ?? []);
+  const setSounds = (l: string[]) => setSounds0(remember("sounds", l));
   const [sound, setSound] = createSignal("");
   camNow().call<{ SoundList?: ({ Name?: string } | null)[] }>("34A0", { SoundType: 0 })
     .then((b) => setSounds((b.SoundList || []).map((s) => s?.Name).filter((n): n is string => Boolean(n))), () => {});
@@ -156,7 +157,7 @@ function Audio() {
   };
   return (
     <>
-      <Editor load={load} save={save}>
+      <Editor id="Audio" load={load} save={save}>
         {(d, b) => (
           <>
             <Num label="Speaker volume" range min={0} max={100} b={b("vol")} />
@@ -201,7 +202,7 @@ function Detection() {
     }
   };
   return (
-    <Editor load={load} save={save}>
+    <Editor id="Detection" load={load} save={save}>
       {(want, b) => {
         // the camera's config is untyped JSON at the Editor's boundary (the Editor renders this only once it is loaded)
         const d = () => want() as unknown as Data;
@@ -223,7 +224,9 @@ const CARD: Record<string, string> = { 0: "No card", 1: "Normal", 2: "No card", 
 function Device() {
   // replies of 3472 (network), 344E (SD card), 343E (time): strings, as the page reads them
   type Status = Partial<Record<string, string>>;
-  const [st, setSt] = createSignal<{ net?: Status; sd?: Status; time?: Status }>({});
+  type St = { net?: Status; sd?: Status; time?: Status };
+  const [st, setSt0] = createSignal<St>(cached<St>("status") ?? {});
+  const setSt = (v: St) => setSt0(remember("status", v));
   const refresh = () => {
     const c = camNow();
     Promise.all(["3472", "344E", "343E"].map((m) => c.call<Status>(m, {}).catch((): Status => ({})))).then(([net, sd, time]) => setSt({ net, sd, time }));
@@ -271,7 +274,8 @@ function Device() {
 // stays null while the add-on is not installed (GET answers 404). The file on the camera is the truth: each reply
 // replaces `conf`.
 function addonConf(name: string) {
-  const [conf, setConf] = createSignal<Record<string, string> | null>(null);
+  const [conf, setConf0] = createSignal<Record<string, string> | null>(cached("addon:" + name) ?? null);
+  const setConf = (c: Record<string, string>) => setConf0(remember("addon:" + name, c));
   const req = async (body?: string) => {
     const r = await fetch(`http://${location.hostname}/addon/${name}`, { method: body ? "PUT" : "GET", body });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
