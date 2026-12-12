@@ -6,7 +6,7 @@
  * while the pin is an input, so taking a pin = clearing its direction bit, and giving it back = setting it again:
  * the pin then drives the value apollo last wrote. lightsd remembers which pins it took.
  * apollo writes the pins through /dev/gpiowave8 (gpio_wave.ko -> gpiolib -> these registers), only at a day/night
- * change (re/led-pins/led-pins-CareCam.md in icsee-ptz), so lightsd's writes here do not fight it.
+ * change, so lightsd's writes here do not fight it.
  *
  * The pins come from apollo's own board file, /app/abin/board.cfg: gpio_infrared=25 is the infrared LEDs and
  * gpio_infrared_val=0 the value that turns them off (the value at boot, in daylight); gpio_ircon=18 and
