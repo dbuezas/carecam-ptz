@@ -300,8 +300,8 @@ static char *addons_list(char *e, char *end)
 
 /* GET / PUT /addon/wifi-repeater: the config of ../../addons/wifi-repeater (key=value lines, which repeaterd reads
  * every 5 s). PUT sends some keys and gets the whole file back; the other keys stay. The file is written to a new
- * file, then renamed over the old one. No password, like the rest of this camera (its root shell has none either).
- * 404 while the add-on is not installed. */
+ * file, then renamed over the old one, so repeaterd never reads half of it. No login: port 1300 already gives anyone
+ * on the network a root shell (../../firmware/README.md). 404 while the add-on is not installed. */
 #define REPCONF "/app/userdata/repeater.conf"
 static size_t keylen(const char *l) /* "key=..." -> length of key; 0 if the line has no key */
 {

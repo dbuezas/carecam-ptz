@@ -39,8 +39,8 @@ BUILDS = {"webapp/dist": "webapp/build.sh", "addons/shared/apatch/out": "addons/
 # how to stop an add-on right away (its boot step is gone at the next boot anyway)
 STOP = {
     "web-page-on-port-80": "killall carecam_ws",
-    # repeaterd takes its access point down when it gets SIGTERM
-    # and its trap runs only after its current sleep: wait until it is gone, so a new one does not start beside it
+    # repeaterd takes its access point down on SIGTERM, but only after its current sleep (up to 5 s):
+    # wait until it is gone, so a new one does not start beside it
     "wifi-repeater": "r() { for d in /proc/[0-9]*; do grep -q /app/userdata/repeaterd $d/cmdline 2>/dev/null && echo ${d#/proc/}; done; };"
                      " for p in $(r); do kill $p; done; n=0; while [ -n \"$(r)\" ] && [ $n -lt 15 ]; do sleep 1; n=$((n + 1)); done",
     "onvif-zoom-switches-lens": f"{UD}/apatch $(pidof apollo) revert zoomlens",

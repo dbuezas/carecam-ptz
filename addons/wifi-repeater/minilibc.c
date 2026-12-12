@@ -39,8 +39,7 @@ static long sys6(long nr, long a, long b, long c, long d, long e, long f)
 	return r0;
 }
 
-static int err;
-int *__errno_location(void) { return &err; }
+static int err; /* errno, for perror() */
 
 static long ret(long r) /* -errno -> errno and -1, as libc does */
 {
@@ -137,16 +136,6 @@ void *memcpy(void *restrict d, const void *restrict s, size_t n)
 	while (n--) *a++ = *b++;
 	return d;
 }
-void *memmove(void *d, const void *s, size_t n)
-{
-	unsigned char *a = d;
-	const unsigned char *b = s;
-	if (a < b)
-		while (n--) *a++ = *b++;
-	else
-		while (n--) a[n] = b[n];
-	return d;
-}
 void *memset(void *d, int c, size_t n)
 {
 	unsigned char *a = d;
@@ -183,7 +172,6 @@ char *strncpy(char *restrict d, const char *restrict s, size_t n)
 uint16_t htons(uint16_t x) { return (uint16_t)(x << 8 | x >> 8); }
 uint16_t ntohs(uint16_t x) { return htons(x); }
 uint32_t htonl(uint32_t x) { return x << 24 | (x & 0xff00) << 8 | (x >> 8 & 0xff00) | x >> 24; }
-uint32_t ntohl(uint32_t x) { return htonl(x); }
 
 int inet_aton(const char *s, struct in_addr *a)
 {
@@ -306,7 +294,6 @@ static size_t fmt(char *out, size_t size, const char *f, va_list ap)
 #undef PUT
 }
 
-int vsnprintf(char *restrict out, size_t size, const char *restrict f, va_list ap) { return (int)fmt(out, size, f, ap); }
 int snprintf(char *restrict out, size_t size, const char *restrict f, ...)
 {
 	va_list ap;
@@ -321,11 +308,10 @@ struct _IO_FILE {
 	int fd, len, pos;
 	char buf[512];
 };
-static FILE files[3] = {{.fd = 0}, {.fd = 1}, {.fd = 2}};
-static FILE opened[2];
-FILE *const stdin = &files[0];
-FILE *const stdout = &files[1];
-FILE *const stderr = &files[2];
+static FILE files[2] = {{.fd = 1}, {.fd = 2}};
+static FILE opened[2]; /* fd 0 = free: stdin stays open, so open() never returns 0 */
+FILE *const stdout = &files[0];
+FILE *const stderr = &files[1];
 
 FILE *fopen(const char *restrict p, const char *restrict mode)
 {

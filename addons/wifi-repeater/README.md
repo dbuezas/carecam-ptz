@@ -4,16 +4,16 @@
 normal home addresses from the router, and `.local` names (like `homeassistant.local`) work. I use it to bring
 Wi-Fi to a spot the router does not reach but the camera does.
 
-It is the same add-on as on my XM cameras (the [icsee-ptz](https://github.com/dbuezas/icsee-ptz) repo,
-`fw-addons/shared/wifi-repeater`: how it works, the memory guard, chains). The script and the three C helpers
-are copies of the ones there; this folder adds what the CareCam needs:
+It is the same add-on as on my XM cameras: its README in the [icsee-ptz](https://github.com/dbuezas/icsee-ptz)
+repo (`fw-addons/shared/wifi-repeater`) explains how it works, the memory guard and chains. The script and the
+three C helpers here are copies of the ones there; the other files are what the CareCam needs:
 
 | File | What it is |
 |---|---|
 | `repeaterd.sh` | the repeater: one reconcile loop every 5 s (copy) |
 | `mdnsrelay.c`, `dhcpfwd.c`, `wifictl.c` | `.local` relay, DHCP relay, Wi-Fi queries (copies) |
 | `minilibc.c` | the few C library functions those helpers use, made from system calls: the CareCam's ARMv6 CPU crashes in every usual C library before `main()` ([`../../webapp/bridge/carecam_ws.c`](../../webapp/bridge/carecam_ws.c) explains why) |
-| `build.sh` | builds `out/mdnsrelay`, `out/dhcpfwd` and `out/wifictl` (6 to 10 KB each) |
+| `build.sh` | builds `out/mdnsrelay`, `out/dhcpfwd` and `out/wifictl` (5 to 10 KB each) |
 | `boot.sh` | the boot step: runs `repeaterd` with this camera's paths (access point on `wlan1`, the radio's spare interface; hostapd from `/app/bin`) |
 
 ## Use
@@ -30,11 +30,12 @@ README). `repeaterd` reads it every 5 s, so a change needs no restart. Log: `/va
 
 With [`web-page-on-port-80`](../web-page-on-port-80/), Home Assistant shows a switch and the network's name and
 password (the bridge serves the config: `GET /addon/wifi-repeater`, and `PUT` with some `key=value` lines to change
-them; no login, like the rest of this camera).
+them; no login, like the rest of this camera). The integration looks for the add-on when it loads: reload it after
+installing the add-on.
 
 ## Tested
 
-2026-12-12 on my camera: an X2C-WR camera as the client got its address through the CareCam, and was reachable
-from the home network at about 10 Mbit/s. The access point runs alongside the camera's own Wi-Fi link (`wlan0`) on
+2026-12-12: an X2C-WR camera as the client got its address through the CareCam, and was reachable from the
+home network at about 10 Mbit/s. The access point runs alongside the camera's own Wi-Fi link (`wlan0`) on
 the same channel, with about 5 MB of memory left free. The CareCam was also a client at the end of a chain of two
 repeaters.
