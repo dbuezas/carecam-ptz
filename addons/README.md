@@ -11,6 +11,9 @@ Optional improvements for the CareCam (Fullhan FH8626V100). Each one is a folder
 | [`better-voice-prompts`](better-voice-prompts/) | Clear spoken prompts ("Connecting.", "Connected.", ...) instead of tones. Does not need `start-mods-at-boot`. |
 | [`wifi-repeater`](wifi-repeater/) | The camera repeats its Wi-Fi as a second network, on the same home network: clients get home addresses, `.local` names work. Set its name and password with `install.py CAMERA_IP repeater NAME`. |
 
+**Recommended** (what runs on my own camera): `start-mods-at-boot`, `web-page-on-port-80`, `onvif-zoom-switches-lens`,
+`speaker-volume-works`, `better-voice-prompts`, `wifi-repeater`, `lights-only-when-watched`.
+
 Tested on my own camera (2026-12-11). On another firmware version the tools check first and refuse
 instead of guessing: see each README.
 
