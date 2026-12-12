@@ -362,6 +362,10 @@ static void addon_conf(struct conn *k, char *req, int put)
 		}
 		e = xstpcpy(e, body);
 		if (e > out && e[-1] != '\n') *e++ = '\n';
+		if ((size_t)(e - out) > sizeof cur - 1) { /* it could not be read back whole */
+			sendall(k->c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 66);
+			return drop(k);
+		}
 		f = (int)S3(SYS_open, REPCONF ".new", O_WRONLY | O_CREAT | O_TRUNC, 0600);
 		ok = f >= 0 && xwrite(f, out, e - out) == e - out && !S1(SYS_fsync, f);
 		if (f >= 0) xclose(f);

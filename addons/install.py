@@ -4,7 +4,8 @@
     python3 addons/install.py CAMERA_IP status
     python3 addons/install.py CAMERA_IP install NAME [NAME...]
     python3 addons/install.py CAMERA_IP remove NAME [NAME...]
-    python3 addons/install.py CAMERA_IP repeater SSID      the wifi-repeater's network (asks for its password)
+    python3 addons/install.py CAMERA_IP repeater SSID      the wifi-repeater's network (asks for its password;
+                                                           1 to 32 bytes, and not "on" or "off")
     python3 addons/install.py CAMERA_IP repeater on|off    turns the wifi-repeater's access point on or off
 
 NAME: web-page-on-port-80, onvif-zoom-switches-lens, speaker-volume-works, better-voice-prompts, wifi-repeater.
@@ -39,7 +40,9 @@ BUILDS = {"webapp/dist": "webapp/build.sh", "addons/shared/apatch/out": "addons/
 STOP = {
     "web-page-on-port-80": "killall carecam_ws",
     # repeaterd takes its access point down when it gets SIGTERM
-    "wifi-repeater": "for d in /proc/[0-9]*; do grep -q /app/userdata/repeaterd $d/cmdline 2>/dev/null && kill ${d#/proc/}; done",
+    # and its trap runs only after its current sleep: wait until it is gone, so a new one does not start beside it
+    "wifi-repeater": "r() { for d in /proc/[0-9]*; do grep -q /app/userdata/repeaterd $d/cmdline 2>/dev/null && echo ${d#/proc/}; done; };"
+                     " for p in $(r); do kill $p; done; n=0; while [ -n \"$(r)\" ] && [ $n -lt 15 ]; do sleep 1; n=$((n + 1)); done",
     "onvif-zoom-switches-lens": f"{UD}/apatch $(pidof apollo) revert zoomlens",
     # the boot step first (it would start the watcher again), then the watcher
     "speaker-volume-works": "for w in speaker-volume-works.sh volume; do for d in /proc/[0-9]*; do"
@@ -260,9 +263,11 @@ def repeater(cam, arg):
     if arg in ("on", "off"):
         keys["enabled"] = "1" if arg == "on" else "0"
     else:
-        pw = getpass.getpass(f"WPA2 password for {arg} (8 to 63 characters): ")
-        if not 8 <= len(pw) <= 63 or "\n" in pw:
-            sys.exit("the password must have 8 to 63 characters")
+        if not 1 <= len(arg.encode()) <= 32 or "\n" in arg:
+            sys.exit("the network name must have 1 to 32 bytes")
+        pw = getpass.getpass(f"WPA2 password for {arg} (8 to 63 bytes): ")
+        if not 8 <= len(pw.encode()) <= 63 or "\n" in pw:  # hostapd counts bytes
+            sys.exit("the password must have 8 to 63 bytes")
         keys.update(ssid=arg, enabled="1")
         keys["pass"] = pw
     args = " ".join("'" + f"{k}={v}".replace("'", "'\\''") + "'" for k, v in keys.items())  # one per line, shell-quoted

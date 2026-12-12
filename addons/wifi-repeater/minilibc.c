@@ -74,10 +74,21 @@ int ioctl(int fd, int req, ...)
 	va_end(ap);
 	return (int)SC(54, fd, req, arg, 0, 0, 0);
 }
-int gettimeofday(struct timeval *restrict tv, void *restrict tz) { return (int)SC(78, tv, tz, 0, 0, 0, 0); }
+/* The kernel's old calls take a 32-bit time ({long, long}); musl's headers have a 64-bit time_t. Convert. */
+struct tv32 {
+	long sec, usec;
+};
+int gettimeofday(struct timeval *restrict tv, void *restrict tz)
+{
+	struct tv32 k;
+	int r = (int)SC(78, &k, tz, 0, 0, 0, 0);
+	if (!r && tv) tv->tv_sec = k.sec, tv->tv_usec = k.usec;
+	return r;
+}
 int select(int n, fd_set *restrict r, fd_set *restrict w, fd_set *restrict e, struct timeval *restrict tv)
 {
-	return (int)SC(142, n, r, w, e, tv, 0); /* _newselect */
+	struct tv32 k = {tv ? (long)tv->tv_sec : 0, tv ? (long)tv->tv_usec : 0};
+	return (int)SC(142, n, r, w, e, tv ? &k : 0, 0); /* _newselect */
 }
 _Noreturn void exit(int code)
 {
@@ -97,7 +108,17 @@ ssize_t recvfrom(int fd, void *restrict b, size_t n, int fl, struct sockaddr *re
 }
 ssize_t recv(int fd, void *b, size_t n, int fl) { return recvfrom(fd, b, n, fl, 0, 0); }
 ssize_t send(int fd, const void *b, size_t n, int fl) { return sendto(fd, b, n, fl, 0, 0); }
-int setsockopt(int fd, int lvl, int opt, const void *v, socklen_t l) { return (int)SC(294, fd, lvl, opt, v, l, 0); }
+int setsockopt(int fd, int lvl, int opt, const void *v, socklen_t l)
+{
+	/* musl's SO_RCVTIMEO / SO_SNDTIMEO are the 64-bit-time options (66, 67), which this 4.9 kernel does not know:
+	 * send the old ones (20, 21) with a 32-bit time, as musl's own setsockopt does */
+	if (lvl == SOL_SOCKET && (opt == 66 || opt == 67)) {
+		const struct timeval *tv = v;
+		struct tv32 k = {(long)tv->tv_sec, (long)tv->tv_usec};
+		return (int)SC(294, fd, lvl, opt == 66 ? 20 : 21, &k, sizeof k, 0);
+	}
+	return (int)SC(294, fd, lvl, opt, v, l, 0);
+}
 ssize_t recvmsg(int fd, struct msghdr *m, int fl) { return SC(297, fd, m, fl, 0, 0, 0); }
 
 time_t time(time_t *t)
