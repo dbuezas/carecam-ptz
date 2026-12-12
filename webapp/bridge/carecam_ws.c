@@ -9,8 +9,8 @@
  *                             low streams' real frame rate etc. can be read)
  * A plain GET (no Upgrade) gets the page file, if one was given.
  *   GET /addons          the installed add-ons (../../addons), one name per line: the files in /app/userdata/boot.d
- *   GET/PUT /addon/NAME  the config of add-on NAME (wifi-repeater, lights-only-when-watched), key=value lines; PUT
- *                        merges the keys it sends
+ *   GET/PUT /addon/NAME  the config of add-on NAME (wifi-repeater, lights-only-when-watched; light-pins, the light
+ *                        pins panel of lightsd), key=value lines; PUT merges the keys it sends
  *
  *   carecam_ws [port [page.htm]]        default port 80
  *
@@ -309,6 +309,8 @@ static const struct {
 	{"wifi-repeater", "/app/userdata/boot.d/wifi-repeater.sh", "/app/userdata/repeater.conf"},
 	{"lights-only-when-watched", "/app/userdata/boot.d/lights-only-when-watched.sh",
 	 "/app/userdata/lights-only-when-watched.conf"},
+	/* the light pins panel: a file in RAM that lightsd answers (../../addons/lights-only-when-watched/lightsd.c) */
+	{"light-pins", "/app/userdata/boot.d/lights-only-when-watched.sh", "/var/run/light-pins"},
 };
 static size_t keylen(const char *l) /* "key=..." -> length of key; 0 if the line has no key */
 {

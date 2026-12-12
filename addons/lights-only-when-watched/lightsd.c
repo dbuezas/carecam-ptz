@@ -19,6 +19,12 @@
  * becomes an input, so the light goes off) and gives it back (an output again, with the value the main program last
  * wrote). Checked every 100 ms, so a light the main program turns on while the camera is not watched is off again
  * within 0.1 s.
+ *
+ * The light pins panel (web app, Device tab): lightsd keeps PANEL (in RAM) holding the state of the infrared LEDs and
+ * the last IR-cut pulse. The web app writes one command into it (cmd=ir_on, ir_off, cut_night, cut_day) through
+ * carecam_ws's /addon/light-pins; lightsd runs it within 0.1 s and writes the state again, without the command. This
+ * sets the pins by hand, whatever the day/night mode: apollo changes them again at its next day/night switch or mode
+ * change. This camera has no white LED.
  */
 #include <fcntl.h>
 #include <signal.h>
@@ -31,6 +37,9 @@
 
 #define CONF "/mnt/mtd/lights-only-when-watched.conf"
 #define WATCH_PKTS 25 /* packets in 1 s: watched */
+#ifndef PANEL
+#define PANEL "/var/run/light-pins"
+#endif
 
 /* ---- reading /proc ------------------------------------------------------------------------------------------- */
 static int slurp(const char *path, char *buf, int size)
@@ -199,6 +208,62 @@ static void pins_learn(double t)
 	ready = 1;
 }
 
+/* ---- the light pins panel (see the top comment) ---------------------------------------------------------------- */
+static const char *pin_state(int n, int on)
+{
+	if (taken(n))
+		return "held"; /* lightsd keeps it off: no one watches */
+	if (!is_out(n))
+		return "input";
+	return level(n) == on ? "on" : "off";
+}
+
+/* one end of the IR-cut coil high for 190 ms, as apollo does; the other end low first, so the coil never sees both */
+static void pulse(int n, int other)
+{
+	set_out(other, 0);
+	set_out(n, 1);
+	usleep(190000);
+	set_out(n, 0);
+}
+
+static void panel(const struct board *b)
+{
+	static const char *cut = "-"; /* the last pulse from the panel */
+	char buf[512], out[256];
+	int o = 0;
+	if (b->ir < 0 && b->cut_night < 0)
+		return;
+	int n = slurp(PANEL, buf, sizeof buf);
+	char *cmd = n > 0 ? strstr(buf, "cmd=") : 0;
+	if (cmd && (cmd == buf || cmd[-1] == '\n')) {
+		cmd += 4;
+		cmd[strcspn(cmd, "\r\n")] = 0;
+		if (b->ir >= 0 && !strcmp(cmd, "ir_on"))
+			set_out(b->ir, b->ir_on);
+		else if (b->ir >= 0 && !strcmp(cmd, "ir_off"))
+			set_out(b->ir, !b->ir_on);
+		else if (b->cut_night >= 0 && !strcmp(cmd, "cut_night"))
+			pulse(b->cut_night, b->cut_day), cut = "night";
+		else if (b->cut_day >= 0 && !strcmp(cmd, "cut_day"))
+			pulse(b->cut_day, b->cut_night), cut = "day";
+	}
+	if (b->ir >= 0)
+		o += snprintf(out + o, sizeof out - o, "ir_pin=%d\nir=%s\n", b->ir, pin_state(b->ir, b->ir_on));
+	if (b->cut_night >= 0)
+		o += snprintf(out + o, sizeof out - o, "cut_pins=%d,%d\ncut=%s\n", b->cut_night, b->cut_day, cut);
+	if (n == o && !strcmp(buf, out))
+		return; /* the file already says it */
+	/* not PANEL ".new": carecam_ws writes that one on a PUT */
+	int fd = open(PANEL ".lightsd", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0)
+		return;
+	int ok = write(fd, out, o) == o;
+	close(fd);
+	if (ok)
+		rename(PANEL ".lightsd", PANEL);
+}
+
 static volatile int stop;
 static void on_term(int sig)
 {
@@ -225,6 +290,7 @@ int main(int argc, char **argv)
 		sent[i] = sent_packets();
 	double busy_until = now() + 60; /* lights as stock for the first minute after boot */
 	struct conf c = read_conf(conf_path);
+	const struct board *b = board();
 	for (unsigned tick = 0; !stop; tick++) {
 		usleep(100000);
 		double t = now();
@@ -235,9 +301,11 @@ int main(int argc, char **argv)
 		last_sd = w;
 		if (tick % 10 == 0) { /* at boot /mnt/custom may not be mounted yet: the board is looked up every time */
 			c = read_conf(conf_path);
-			pins_set(*c.pins ? c.pins : board_pins());
+			b = board();
+			pins_set(*c.pins ? c.pins : b->pins);
 		}
 		pins_apply(c.enabled && t >= busy_until);
+		panel(b);
 		pins_learn(t);
 	}
 	pins_set(""); /* gives back every pin it holds */

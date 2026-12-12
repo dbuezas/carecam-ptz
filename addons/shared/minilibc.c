@@ -68,6 +68,7 @@ int close(int fd) { return (int)SC(6, fd, 0, 0, 0, 0, 0); }
 int unlink(const char *p) { return (int)SC(10, p, 0, 0, 0, 0, 0); }
 pid_t getpid(void) { return (pid_t)SC(20, 0, 0, 0, 0, 0, 0); }
 int access(const char *p, int m) { return (int)SC(33, p, m, 0, 0, 0, 0); }
+int rename(const char *a, const char *b) { return (int)SC(38, a, b, 0, 0, 0, 0); }
 int ioctl(int fd, int req, ...)
 {
 	va_list ap;

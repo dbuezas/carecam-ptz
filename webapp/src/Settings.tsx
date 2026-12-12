@@ -262,21 +262,28 @@ function Device() {
       <AddonSwitch name="wifi-repeater" title="Wi-Fi repeater" />
       <AddonSwitch name="lights-only-when-watched" title="Lights only when watched"
         note="At night the infrared light stays off while no one watches the video and nothing is recorded to the SD card. It comes on a few seconds after someone starts watching." />
+      <LightPins />
     </>
   );
 }
 
-// An add-on's on/off switch: its config file (key=value lines) through carecam_ws's GET/PUT /addon/NAME on port 80
-// (no login). Shown only if the add-on is installed (GET answers 200). The file on the camera is the truth: each reply
-// replaces `conf`, and the switch is put back to it after each save.
-function AddonSwitch(p: { name: string; title: string; note?: string }) {
+// An add-on's config file (key=value lines) through carecam_ws's GET/PUT /addon/NAME on port 80 (no login). `conf`
+// stays null while the add-on is not installed (GET answers 404). The file on the camera is the truth: each reply
+// replaces `conf`.
+function addonConf(name: string) {
   const [conf, setConf] = createSignal<Record<string, string> | null>(null);
   const req = async (body?: string) => {
-    const r = await fetch(`http://${location.hostname}/addon/${p.name}`, { method: body ? "PUT" : "GET", body });
+    const r = await fetch(`http://${location.hostname}/addon/${name}`, { method: body ? "PUT" : "GET", body });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     setConf(Object.fromEntries((await r.text()).split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])));
   };
   void req().catch(() => {});
+  return { conf, req };
+}
+
+// An add-on's on/off switch, shown only if the add-on is installed; the switch is put back to the file after each save.
+function AddonSwitch(p: { name: string; title: string; note?: string }) {
+  const { conf, req } = addonConf(p.name);
   const on = () => conf()?.enabled != "0"; // a missing key means on
   return (
     <Show when={conf()}>
@@ -286,6 +293,39 @@ function AddonSwitch(p: { name: string; title: string; note?: string }) {
           onChange={(e) => { const el = e.currentTarget; void req("enabled=" + (el.checked ? 1 : 0)).catch((x) => toast(String(x))).then(() => (el.checked = on())); }} />
       </Row>
       <Show when={p.note}><p class="dim">{p.note}</p></Show>
+    </Show>
+  );
+}
+
+// The light pins panel (lights-only-when-watched add-on): sets the light pins by hand. lightsd runs the command
+// within 0.1 s and writes the pins' state back, so the panel reads the file again shortly after. A row shows only
+// when lightsd wrote its pin (this camera has no white LED).
+function LightPins() {
+  const { conf, req } = addonConf("light-pins");
+  const [busy, setBusy] = createSignal(false);
+  const send = async (cmd: string) => {
+    setBusy(true);
+    try {
+      await req(`cmd=${cmd}\n`);
+      await new Promise((r) => setTimeout(r, cmd.startsWith("cut") ? 600 : 300));
+      await req();
+    } catch (x) { toast(String(x)); }
+    setBusy(false);
+  };
+  const b = (label: string, cmd: string) => <button disabled={busy()} onClick={() => void send(cmd)}>{label}</button>;
+  const state = (s?: string) => <span class="dim">{s == "held" ? "off (no one watching)" : s}</span>;
+  return (
+    <Show when={conf()?.ir_pin || conf()?.cut_pins}>
+      <h3>Light pins</h3>
+      <Show when={conf()?.ir_pin}>
+        <Row label={`Infrared LEDs (GPIO ${conf()?.ir_pin})`}><span>{b("On", "ir_on")} {b("Off", "ir_off")} {state(conf()?.ir)}</span></Row>
+      </Show>
+      <Show when={conf()?.cut_pins}>
+        <Row label={`IR-cut filter (GPIO ${conf()?.cut_pins})`}><span>{b("Night (out)", "cut_night")} {b("Day (in)", "cut_day")} {state(conf()?.cut)}</span></Row>
+      </Show>
+      <div class="btns"><button disabled={busy()} onClick={() => void req().catch((x) => toast(String(x)))}>Refresh</button></div>
+      <p class="dim">Sets the lights by hand, whatever the day/night mode. The camera changes them again at its next
+        day/night switch or mode change. While no one watches, lights-only-when-watched keeps the infrared off.</p>
     </Show>
   );
 }

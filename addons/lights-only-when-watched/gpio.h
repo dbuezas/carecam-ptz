@@ -1,13 +1,17 @@
 /* The GPIO access of lightsd.c (the same file as in my XM camera repo, icsee-ptz) for the CareCam's Fullhan FH8626.
- * It gives NGPIO, gpio_map(), is_out(), level(), lit(), taken(), take(), give_back() and board_pins().
+ * It gives NGPIO, gpio_map(), is_out(), level(), lit(), taken(), take(), give_back(), set_out() and board().
  *
  * Two DesignWare GPIO blocks of 32 pins: GPIO 0-31 at 0xF0300000, 32-63 at 0xF4000000 (/proc/iomem). In each, +0x00
  * is the output value, +0x04 the direction (1 = output), +0x50 the level of the input pins. The output value is kept
  * while the pin is an input, so taking a pin = clearing its direction bit, and giving it back = setting it again:
  * the pin then drives the value apollo last wrote. lightsd remembers which pins it took.
+ * apollo writes the pins through /dev/gpiowave8 (gpio_wave.ko -> gpiolib -> these registers), only at a day/night
+ * change (re/led-pins/led-pins-CareCam.md in icsee-ptz), so lightsd's writes here do not fight it.
  *
- * The light pins come from apollo's own board file, /app/abin/board.cfg: gpio_infrared=25 is the infrared LEDs, and
- * gpio_infrared_val=0 the value that turns them off (the value at boot, in daylight).
+ * The pins come from apollo's own board file, /app/abin/board.cfg: gpio_infrared=25 is the infrared LEDs and
+ * gpio_infrared_val=0 the value that turns them off (the value at boot, in daylight); gpio_ircon=18 and
+ * gpio_ircoff=60 are the two ends of the IR-cut filter's coil: a 190 ms high pulse on gpio_ircon puts the filter in
+ * (day), one on gpio_ircoff takes it out (night). Both idle low.
  */
 #define NGPIO 64
 #define BOARD_CFG "/app/abin/board.cfg"
@@ -30,19 +34,47 @@ static int lit(int n) { return is_out(n) && level(n) == on_value; }
 static int taken(int n) { return (took[n / 32] & BIT(n)) != 0; }
 static void take(int n) { B(n)[1] &= ~BIT(n); took[n / 32] |= BIT(n); }
 static void give_back(int n) { B(n)[1] |= BIT(n); took[n / 32] &= ~BIT(n); }
-
-/* gpio_infrared from board.cfg ("" if missing); sets on_value from gpio_infrared_val */
-static const char *board_pins(void)
+/* the light pins panel: drive pin n to v (an output, no longer held by lightsd) */
+static void set_out(int n, int v)
 {
-	static char buf[4096], pin[8];
-	char *v;
-	if (slurp(BOARD_CFG, buf, sizeof buf) <= 0 || !(v = strstr(buf, "\ngpio_infrared=")))
-		return "";
-	v += 15;
-	int n = (int)strcspn(v, "\r\n");
-	memcpy(pin, v, n < 7 ? n : 7);
-	pin[n < 7 ? n : 7] = 0;
-	if ((v = strstr(buf, "\ngpio_infrared_val=")))
-		on_value = v[19] == '0';
-	return pin;
+	if (v)
+		B(n)[0] |= BIT(n);
+	else
+		B(n)[0] &= ~BIT(n);
+	give_back(n);
+}
+
+struct board {
+	char pins[8];           /* the lights lightsd keeps off: gpio_infrared ("" if none) */
+	int ir, ir_on;          /* the infrared LEDs' pin and the value that turns them on; -1: none */
+	int cut_night, cut_day; /* the IR-cut coil's pins (gpio_ircoff, gpio_ircon); -1: none */
+};
+
+/* key's number in board.cfg, -1 if it is missing or not a pin */
+static int cfg_pin(const char *buf, const char *key)
+{
+	const char *v = strstr(buf, key);
+	int n = v ? atoi(v + strlen(key)) : -1;
+	return n >= 0 && n < NGPIO ? n : -1;
+}
+
+/* this board's pins from board.cfg, read again at every call (all -1 if there is no file); sets on_value */
+static const struct board *board(void)
+{
+	static char buf[4096];
+	static struct board b;
+	b.ir = b.ir_on = b.cut_night = b.cut_day = -1;
+	b.pins[0] = 0;
+	if (slurp(BOARD_CFG, buf, sizeof buf) <= 0)
+		return &b;
+	if ((b.ir = cfg_pin(buf, "\ngpio_infrared=")) >= 0) {
+		char *v = strstr(buf, "\ngpio_infrared_val=");
+		on_value = b.ir_on = !v || v[19] == '0';
+		snprintf(b.pins, sizeof b.pins, "%d", b.ir);
+	}
+	b.cut_night = cfg_pin(buf, "\ngpio_ircoff=");
+	b.cut_day = cfg_pin(buf, "\ngpio_ircon=");
+	if (b.cut_night < 0 || b.cut_day < 0 || b.cut_night == b.cut_day) /* a one-pin IR-cut: not handled */
+		b.cut_night = b.cut_day = -1;
+	return &b;
 }
