@@ -10,7 +10,9 @@ import Settings from "./Settings";
 import { Toast, Icon } from "./ui";
 
 // An app, not a page: the layout fills the visible viewport exactly and never scrolls; only the settings pane does.
-// --h follows the visual viewport, so the layout also shrinks above an on-screen keyboard.
+// --h follows the visual viewport, so the layout also shrinks above an on-screen keyboard. The keyboard covers the
+// page instead of resizing it (interactive-widget=resizes-visual): the orientation stays portrait, so the layout
+// does not switch to side by side while typing.
 const vv = window.visualViewport;
 const fit = () => {
   if (vv && vv.scale < 1.01) document.documentElement.style.setProperty("--h", vv.height + "px");
