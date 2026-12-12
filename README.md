@@ -50,6 +50,9 @@ cloud**, using the same protocol the app uses.
   [`speaker-volume-works`](addons/speaker-volume-works/) add-on the camera applies the volume
   itself, to every sound, and the integration sends clips at full level.
 - **Name on video** (OSD text), and a switch to show or hide it.
+- **Wi-Fi repeater** – on/off, network name and password, with the
+  [`wifi-repeater`](addons/wifi-repeater/) add-on (and `web-page-on-port-80`, which serves its
+  settings). The password's state is a mask, never the password.
 - **Sensors** – Wi‑Fi signal, SD card size / free / status.
 - **Sync clock** – sets the camera's clock and time zone to Home Assistant's
   (the app may leave it on Beijing time). Press again after a DST change.

@@ -32,6 +32,7 @@ from .inner import (
 from . import stream
 from .video_entity import StreamEntity, streams_with
 from .protocol import CareCamError
+from .wifi_repeater import KEY_ENABLED, WifiRepeaterEntity, is_enabled
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -135,6 +136,26 @@ async def async_setup_entry(
             ),
         ]
     )
+    if repeater := entry.runtime_data.wifi_repeater:
+        async_add_entities([WifiRepeaterSwitch(repeater)])
+
+
+class WifiRepeaterSwitch(WifiRepeaterEntity, SwitchEntity):
+    """The wifi-repeater add-on's access point on or off."""
+
+    key = KEY_ENABLED
+    _attr_translation_key = "wifi_repeater"
+    _attr_name = "Wi-Fi repeater"
+
+    @property
+    def is_on(self) -> bool:
+        return is_enabled(self.coordinator.data)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_write({KEY_ENABLED: "1"})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_write({KEY_ENABLED: "0"})
 
 
 class CareCamSwitchEntity(CoordinatorEntity[CareCamCoordinator], SwitchEntity):
