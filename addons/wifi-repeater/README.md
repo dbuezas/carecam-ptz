@@ -28,6 +28,10 @@ python3 addons/install.py CAMERA_IP remove wifi-repeater     # also deletes the 
 The config is `/app/userdata/repeater.conf` (`ssid=`, `pass=`, `enabled=`; the other keys are in the icsee-ptz
 README). `repeaterd` reads it every 5 s, so a change needs no restart. Log: `/var/run/repeater/log`.
 
+With [`web-page-on-port-80`](../web-page-on-port-80/), Home Assistant shows a switch and the network's name and
+password (the bridge serves the config: `GET /addon/wifi-repeater`, and `PUT` with some `key=value` lines to change
+them; no login, like the rest of this camera).
+
 ## Tested
 
 2026-12-12 on my camera: an X2C-WR camera as the client got its address through the CareCam, and was reachable

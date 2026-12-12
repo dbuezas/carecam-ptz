@@ -9,6 +9,7 @@
  *                             low streams' real frame rate etc. can be read)
  * A plain GET (no Upgrade) gets the page file, if one was given.
  *   GET /addons          the installed add-ons (../../addons), one name per line: the files in /app/userdata/boot.d
+ *   GET/PUT /addon/wifi-repeater   that add-on's config, key=value lines; PUT merges the keys it sends
  *
  *   carecam_ws [port [page.htm]]        default port 80
  *
@@ -73,6 +74,8 @@ static word sys6(word nr, word a, word b, word c, word d, word e, word f)
 #define SYS_recv 291
 #define SYS_setsockopt 294
 #define SYS_sendmsg 296
+#define SYS_rename 38
+#define SYS_fsync 118
 
 static int xopen(const char *p, int flags) { return (int)S2(SYS_open, p, flags); }
 static word xwrite(int fd, const void *b, size_t n) { return S3(SYS_write, fd, b, n); }
@@ -115,6 +118,9 @@ struct timeval32 { long tv_sec, tv_usec; };
 #define MSG_NOSIGNAL 0x4000
 #define POLLIN 0x0001
 #define O_RDONLY 0
+#define O_WRONLY 1
+#define O_CREAT 0100
+#define O_TRUNC 01000
 #define INADDR_LOOPBACK 0x7f000001u
 #define INADDR_ANY 0u
 
@@ -292,9 +298,90 @@ static char *addons_list(char *e, char *end)
 	return e;
 }
 
+/* GET / PUT /addon/wifi-repeater: the config of ../../addons/wifi-repeater (key=value lines, which repeaterd reads
+ * every 5 s). PUT sends some keys and gets the whole file back; the other keys stay. The file is written to a new
+ * file, then renamed over the old one. No password, like the rest of this camera (its root shell has none either).
+ * 404 while the add-on is not installed. */
+#define REPCONF "/app/userdata/repeater.conf"
+static size_t keylen(const char *l) /* "key=..." -> length of key; 0 if the line has no key */
+{
+	size_t i = 0;
+	while ((l[i] >= 'a' && l[i] <= 'z') || l[i] == '_') i++;
+	return l[i] == '=' ? i : 0;
+}
+static char *nextl(char *l) /* the start of the next line */
+{
+	l += xstrcspn(l, "\n");
+	return *l ? l + 1 : l;
+}
+static int body_has_key(char *b, const char *l, size_t kl)
+{
+	for (; *b; b = nextl(b))
+		if (keylen(b) == kl && !xstrncmp(b, l, kl)) return 1;
+	return 0;
+}
+static int read_conf(char *buf, size_t size) /* the file, NUL-terminated; empty if there is none */
+{
+	int f = xopen(REPCONF, O_RDONLY);
+	word n = f < 0 ? 0 : xread(f, buf, size - 1);
+	if (f >= 0) xclose(f);
+	buf[n > 0 ? n : 0] = 0;
+	return n > 0 ? (int)n : 0;
+}
+/* A PUT whose body has not all arrived yet returns without an answer: http() runs again when more arrives. */
+static void addon_conf(struct conn *k, char *req, int put)
+{
+	static char cur[1100], out[2200];
+	char *e;
+	int f = xopen("/app/userdata/boot.d/wifi-repeater.sh", O_RDONLY);
+	if (f < 0) {
+		sendall(k->c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 64);
+		return drop(k);
+	}
+	xclose(f);
+	if (put) {
+		char *cl = xstrstr(req, "Content-Length:"), *body = xstrstr(req, "\r\n\r\n") + 4;
+		if (!cl) cl = xstrstr(req, "content-length:");
+		int len = cl ? xatoi(cl + 15 + (cl[15] == ' ')) : -1, ok = len >= 0 && len <= 1024;
+		if (ok && (char *)k->in + k->n - body < len) return;
+		body[ok ? len : 0] = 0;
+		for (char *l = body; ok && *l; l = nextl(l)) {
+			size_t n = xstrcspn(l, "\n");
+			ok = keylen(l) > 0;
+			for (size_t i = 0; ok && i < n; i++) ok = (unsigned char)l[i] >= 0x20 && l[i] != 0x7f;
+		}
+		if (!ok) {
+			sendall(k->c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 66);
+			return drop(k);
+		}
+		read_conf(cur, sizeof cur);
+		e = out;
+		for (char *l = cur; *l; l = nextl(l)) {
+			size_t n = xstrcspn(l, "\n"), kl = keylen(l);
+			if (kl && !body_has_key(body, l, kl)) { xmemcpy(e, l, n); e += n; *e++ = '\n'; }
+		}
+		e = xstpcpy(e, body);
+		if (e > out && e[-1] != '\n') *e++ = '\n';
+		f = (int)S3(SYS_open, REPCONF ".new", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+		ok = f >= 0 && xwrite(f, out, e - out) == e - out && !S1(SYS_fsync, f);
+		if (f >= 0) xclose(f);
+		if (!ok || S2(SYS_rename, REPCONF ".new", REPCONF)) {
+			sendall(k->c, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 76);
+			return drop(k);
+		}
+	}
+	int n = read_conf(cur, sizeof cur);
+	e = xstpcpy(out, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+	xmemcpy(e, cur, n);
+	sendall(k->c, out, e + n - out);
+	drop(k);
+}
+
 static void http(struct conn *k)
 {
 	char *req = (char *)k->in, *key = xstrstr(req, "Sec-WebSocket-Key:");
+	if (!xstrncmp(req, "GET /addon/wifi-repeater ", 25)) return addon_conf(k, req, 0);
+	if (!xstrncmp(req, "PUT /addon/wifi-repeater ", 25)) return addon_conf(k, req, 1);
 	if (!xstrncmp(req, "GET /addons ", 12)) {
 		static char r[1200];
 		char *e = xstpcpy(r, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");

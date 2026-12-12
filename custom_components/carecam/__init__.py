@@ -19,6 +19,7 @@ from .const import (
 from .coordinator import CareCamCoordinator
 from .onvif import OnvifReader
 from .protocol import CareCamSession
+from .wifi_repeater import WifiRepeaterCoordinator
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -42,6 +43,7 @@ class CareCamData:
 
     session: CareCamSession
     coordinator: CareCamCoordinator
+    wifi_repeater: WifiRepeaterCoordinator | None = None  # with the wifi-repeater add-on
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CareCamConfigEntry) -> bool:
@@ -56,6 +58,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: CareCamConfigEntry) -> b
     entry.runtime_data = CareCamData(session=session, coordinator=coordinator)
     # first read may fail if the camera is briefly busy; entities still load
     await coordinator.async_config_entry_first_refresh()
+    repeater = WifiRepeaterCoordinator(hass, entry)
+    found = await repeater.async_probe()
+    if found is None:  # the bridge did not answer clearly: ask again later
+        entry.async_on_unload(repeater.async_probe_later())
+    entry.runtime_data.wifi_repeater = repeater if found else None
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

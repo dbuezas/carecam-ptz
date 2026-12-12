@@ -6,7 +6,9 @@ protocols underneath are the CareCam's: ZJ commands (TCP 16668, see `../decode/P
 RTSP server for the video, and its ONVIF server (6688) only to read the video encoders' real settings. The page
 talks to all three through `carecam_ws`, a tiny WebSocket bridge that runs on the camera and also serves the page.
 The bridge also answers `GET /addons` with the installed [add-ons](../addons/), one per line (the files in
-`/app/userdata/boot.d`); the Home Assistant integration reads it.
+`/app/userdata/boot.d`); the Home Assistant integration reads it. It also serves the
+[`wifi-repeater`](../addons/wifi-repeater/) add-on's config: `GET /addon/wifi-repeater`, and `PUT` with some
+`key=value` lines to change them.
 
 It behaves like an app, not a page: the layout fills the visible viewport and never scrolls; the picture takes the
 space that is left, with a toolbar under it; the settings open in a side panel (wide screens) or a bottom sheet
