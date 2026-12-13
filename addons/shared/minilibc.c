@@ -1,5 +1,5 @@
 /* minilibc.c: the few C library functions that the add-ons' C programs use (wifi-repeater's mdnsrelay, dhcpfwd and
- * wifictl; lights-only-when-watched's lightsd), made straight from Linux system calls. Linked instead of a C
+ * wifictl; lights-only-when-watched's lightsd; local-only's localonlyd), made straight from Linux system calls. Linked instead of a C
  * library, with ../../webapp/bridge/start.s as the entry.
  *
  * Why: this camera's CPU is an ARMv6, and every C library built by the usual ARM toolchains dies with SIGILL on its
@@ -153,6 +153,10 @@ int setsockopt(int fd, int lvl, int opt, const void *v, socklen_t l)
 		return (int)SC(294, fd, lvl, opt == 66 ? 20 : 21, &k, sizeof k, 0);
 	}
 	return (int)SC(294, fd, lvl, opt, v, l, 0);
+}
+int getsockopt(int fd, int lvl, int opt, void *restrict v, socklen_t *restrict l)
+{
+	return (int)SC(295, fd, lvl, opt, v, l, 0);
 }
 ssize_t recvmsg(int fd, struct msghdr *m, int fl) { return SC(297, fd, m, fl, 0, 0, 0); }
 

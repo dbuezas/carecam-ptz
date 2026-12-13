@@ -10,9 +10,11 @@ Optional improvements for the CareCam (Fullhan FH8626V100). Each one is a folder
 | [`speaker-volume-works`](speaker-volume-works/) | The speaker volume set in the page, Home Assistant or the app really changes the speaker (stock: always full level). Volume 0 = silent, power-on prompts, siren and doorbell included (with `better-voice-prompts`). |
 | [`better-voice-prompts`](better-voice-prompts/) | Clear spoken prompts ("Connecting.", "Connected.", ...) instead of tones. Does not need `start-mods-at-boot`. |
 | [`wifi-repeater`](wifi-repeater/) | The camera repeats its Wi-Fi as a second network, on the same home network: clients get home addresses, `.local` names work. Set its name and password with `install.py CAMERA_IP repeater NAME`. |
+| [`lights-only-when-watched`](lights-only-when-watched/) | At night the infrared LEDs stay off while no one watches the video and nothing is recorded; they come on within 0.1 s when someone does. On once installed. |
+| [`local-only`](local-only/) | One switch cuts the camera off from the internet: no cloud, no phone-home. Everything local keeps working, the repeater's clients too. Off by default; a factory reset turns it off. |
 
 **Recommended** (what runs on my own camera): `start-mods-at-boot`, `web-page-on-port-80`, `onvif-zoom-switches-lens`,
-`speaker-volume-works`, `better-voice-prompts`, `wifi-repeater`, `lights-only-when-watched`.
+`speaker-volume-works`, `better-voice-prompts`, `wifi-repeater`, `lights-only-when-watched`, `local-only`.
 
 Tested on my own camera (2026-12-11). On another firmware version the tools check first and refuse
 instead of guessing: see each README.
@@ -46,6 +48,11 @@ the camera is set up again, install the add-ons again with `install.py`; no new 
   `/app/userdata/boot.d/<add-on>.sh`. To turn one off by hand: delete its file there and reboot.
 - The bridge of `web-page-on-port-80` answers `GET /addons` with the installed add-ons, one per line.
   The Home Assistant integration uses it (with `speaker-volume-works` it stops scaling TTS itself).
+- The same bridge serves the config file of each add-on with settings: `GET /addon/NAME` answers its `key=value`
+  lines, and a `PUT` with some `key=value` lines changes those keys (no login, like the rest of this camera). NAME is
+  `wifi-repeater`, `lights-only-when-watched`, `local-only`, or `light-pins` (the light pins panel of
+  `lights-only-when-watched`). The add-ons reread their files by themselves. The web page and Home Assistant use it
+  for their switches; it answers 404 while the add-on is not installed.
 - [`shared/apatch`](shared/apatch/) is the small tool that `onvif-zoom-switches-lens` and
   `speaker-volume-works` use: it reads and patches the running `apollo` in RAM, never on flash.
 

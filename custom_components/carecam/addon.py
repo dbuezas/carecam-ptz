@@ -1,4 +1,5 @@
-"""Add-ons with settings (addons/wifi-repeater, addons/lights-only-when-watched): their config files.
+"""Add-ons with settings (addons/wifi-repeater, addons/lights-only-when-watched, addons/local-only): their config
+files.
 
 The web-page-on-port-80 bridge serves an add-on's config file on port 80: GET /addon/NAME answers its key=value
 lines; PUT with some key=value lines sets those keys and answers the whole new file. No login (the camera has
@@ -31,7 +32,12 @@ _LOGGER = logging.getLogger(__name__)
 
 WIFI_REPEATER = "wifi-repeater"
 LIGHTS_ONLY_WHEN_WATCHED = "lights-only-when-watched"
-ADDONS = {WIFI_REPEATER: "Wi-Fi repeater", LIGHTS_ONLY_WHEN_WATCHED: "Lights only when watched"}
+LOCAL_ONLY = "local-only"
+ADDONS = {
+    WIFI_REPEATER: "Wi-Fi repeater",
+    LIGHTS_ONLY_WHEN_WATCHED: "Lights only when watched",
+    LOCAL_ONLY: "Local-only mode (blocks the internet)",
+}
 POLL_INTERVAL = timedelta(seconds=60)
 PROBE_AGAIN = 300  # s, when the bridge did not answer clearly at setup
 TIMEOUT = aiohttp.ClientTimeout(total=5)
@@ -120,7 +126,9 @@ class AddonCoordinator(DataUpdateCoordinator[dict[str, str]]):
                 return
             if found is None:
                 cancel = async_call_later(self.hass, PROBE_AGAIN, again)
-            elif found:
+            elif found and not self.config_entry.runtime_data.reload_scheduled:
+                # several add-ons may appear at once: one reload sets them all up
+                self.config_entry.runtime_data.reload_scheduled = True
                 self.hass.config_entries.async_schedule_reload(
                     self.config_entry.entry_id
                 )

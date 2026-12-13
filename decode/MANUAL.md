@@ -287,11 +287,19 @@ can also be *pushed* to the device (`MsgCt_RecvSetCleanServAddrMsg` "clean serve
 **The separate AndLink / `cld_upd` daemons that `start.sh` would launch are absent from this firmware image** — the
 cloud contact here is `apollo`'s own built-in SmartHome SDK, nothing else.
 
+**DNS:** the stock DHCP script (`/app/udhcpc.script`) always appends public resolvers after the router's:
+`114.114.114.114`, `8.8.8.8`, `208.67.222.222`, and four Chinese IPv6 ones (tested, `/etc/resolv.conf`). The camera
+also gets a public IPv6 address on IPv6 networks, so a block has to cover IPv6 too.
+
 **Can the cloud be turned off locally?** Not through the protocol. It can be blocked at the network layer (drop/deny
-the three hosts above, or deny the camera a default route / DNS). All local functions — 16668 login, PTZ, lens,
+the three hosts above, or deny the camera a default route / DNS), or on the camera itself: its kernel has the packet
+filter built in (`ip_tables`, `ip6_tables`, `REJECT`; tested, `/proc/net/ip_tables_*`), and the
+[`local-only`](../addons/local-only/) add-on uses it to block every non-local destination of the camera's own
+traffic, IPv4 and IPv6, with one switch. All local functions — 16668 login, PTZ, lens,
 config, RTSP/ONVIF video — keep working with the cloud blocked (tested: full local session with no account server
 reachable). **Verdict: normal vendor phone-home for a Chinese-ODM cloud camera; privacy-relevant (events + snapshots
-+ logs + relayed video leave when bound); no local kill-switch, blockable only by firewall. Not malicious.**
++ logs + relayed video leave when bound); no kill-switch in the firmware, blockable by a firewall or the `local-only`
+add-on. Not malicious.**
 
 ### 7.2 Local authentication
 
@@ -327,8 +335,8 @@ The other concerns are ordinary: a weak RTSP/ONVIF default password (`admin/admi
 password hash, and a cloud link with **no off-switch in the firmware**. When bound to the account, events,
 snapshots, logs and relayed video can leave through it. The ONVIF-auth bypass needs root first. Nothing covert was
 found: control is checked **locally** with the OwnerToken, and RTSP/ONVIF are served locally. **The camera can run
-fully local-only: give the integration the OwnerToken and firewall the cloud hosts. All documented control then works
-without the cloud.**
+fully local-only: give the integration the OwnerToken and firewall the cloud hosts (or turn on the `local-only`
+add-on). All documented control then works without the cloud.**
 
 ---
 

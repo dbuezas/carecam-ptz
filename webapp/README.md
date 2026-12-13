@@ -6,9 +6,8 @@ protocols underneath are the CareCam's: ZJ commands (TCP 16668, see `../decode/P
 RTSP server for the video, and its ONVIF server (6688) only to read the video encoders' real settings. The page
 talks to all three through `carecam_ws`, a tiny WebSocket bridge that runs on the camera and also serves the page.
 The bridge also answers `GET /addons` with the installed [add-ons](../addons/), one per line (the files in
-`/app/userdata/boot.d`); the Home Assistant integration reads it. It also serves the
-[`wifi-repeater`](../addons/wifi-repeater/) add-on's config: `GET /addon/wifi-repeater`, and `PUT` with some
-`key=value` lines to change them.
+`/app/userdata/boot.d`); the Home Assistant integration reads it. It also serves the add-ons' config files
+(`GET`/`PUT /addon/NAME`, described in [`../addons/README.md`](../addons/README.md#how-they-fit-together)).
 
 It behaves like an app, not a page: the layout fills the visible viewport and never scrolls; the picture takes the
 space that is left, with a toolbar under it; the settings open in a side panel (wide screens) or a bottom sheet
@@ -66,7 +65,9 @@ space that is left, with a toolbar under it; the settings open in a side panel (
     stream; RTSP keeps working), play one of the camera's sounds (`34a0` list, `34a4` play).
   - Detection: motion detection and status LED (`3432`), when the camera has them.
   - Device: model, firmware, camera time, WiFi and signal, IP, MAC, SD card, the RTSP URL; set the time from this
-    computer (`343c`); reboot (`3412`, with a confirm). There is no factory reset, format or WiFi setting.
+    computer (`343c`); reboot (`3412`, with a confirm). There is no factory reset, format or WiFi setting. Below
+    them, the switches of the installed add-ons (Wi-Fi repeater, lights only when watched, local-only mode), and with
+    `lights-only-when-watched` the light pins panel (infrared LEDs and IR-cut filter by hand).
 
 Note: the camera seems to keep one ZJ session per token: another client's login (the Home Assistant integration,
 the vendor app) can end the page's session. The page reconnects by itself (and so does the integration).

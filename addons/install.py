@@ -9,7 +9,7 @@
     python3 addons/install.py CAMERA_IP repeater on|off    turns the wifi-repeater's access point on or off
 
 NAME: web-page-on-port-80, onvif-zoom-switches-lens, speaker-volume-works, better-voice-prompts, wifi-repeater,
-lights-only-when-watched.
+lights-only-when-watched, local-only.
 Flash start-mods-at-boot once first (SD card, see start-mods-at-boot/README.md): without it the
 add-ons work until the next reboot only.
 
@@ -35,10 +35,12 @@ ADDONS = {
                                 "dhcpfwd": "addons/wifi-repeater/out/dhcpfwd",
                                 "wifictl": "addons/wifi-repeater/out/wifictl"}},
     "lights-only-when-watched": {"files": {"lightsd": "addons/lights-only-when-watched/out/lightsd"}},
+    "local-only": {"files": {"localonlyd": "addons/local-only/out/localonlyd"}},
 }
 BUILDS = {"webapp/dist": "webapp/build.sh", "addons/shared/apatch/out": "addons/shared/apatch/build.sh",
           "addons/wifi-repeater/out": "addons/wifi-repeater/build.sh",
-          "addons/lights-only-when-watched/out": "addons/lights-only-when-watched/build.sh"}
+          "addons/lights-only-when-watched/out": "addons/lights-only-when-watched/build.sh",
+          "addons/local-only/out": "addons/local-only/build.sh"}
 # how to stop an add-on right away (its boot step is gone at the next boot anyway)
 STOP = {
     "web-page-on-port-80": "killall carecam_ws",
@@ -48,6 +50,10 @@ STOP = {
                      " for p in $(r); do kill $p; done; n=0; while [ -n \"$(r)\" ] && [ $n -lt 15 ]; do sleep 1; n=$((n + 1)); done",
     "onvif-zoom-switches-lens": f"{UD}/apatch $(pidof apollo) revert zoomlens",
     "lights-only-when-watched": "killall lightsd",  # it gives the infrared pin back to apollo before it exits
+    # localonlyd puts the stock filter tables back before it exits: wait until it is gone, so a new one does not
+    # start beside it
+    "local-only": "killall localonlyd;"
+                  " n=0; while pidof localonlyd >/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done",
     # the boot step first (it would start the watcher again), then the watcher
     "speaker-volume-works": "for w in speaker-volume-works.sh volume; do for d in /proc/[0-9]*; do"
                             " grep -q $w $d/cmdline 2>/dev/null && kill ${d#/proc/}; done; done;"
@@ -257,6 +263,8 @@ def remove(cam, names):
         cam.run(f"cd {UD} && rm -f repeaterd mdnsrelay dhcpfwd wifictl repeater.conf")
     if "lights-only-when-watched" in names:
         cam.run(f"cd {UD} && rm -f lightsd lights-only-when-watched.conf")
+    if "local-only" in names:  # the stock filter tables back first, even if localonlyd was not running
+        cam.run(f"cd {UD} && ./localonlyd off; rm -f localonlyd local-only.conf")
     cam.run("sync")
     status(cam)
 
