@@ -4,6 +4,8 @@ import { Editor, Check, Num, Pick, Row, Button, toast, cached, remember, type Js
 import { PtzOptions } from "./Ptz";
 import { setLens } from "./Lens";
 import { encoders } from "./onvif";
+import { addonReq, AddonError, type AddonConf } from "./addon";
+import Backup from "./Backup";
 import { merge, body, checkable, bits, fieldKeys, RES, CODEC, KBPS, type Field, type Stream } from "./video";
 
 // Every setting is one ZJ command; its current value comes from the config (331c), read again for each tab.
@@ -16,39 +18,39 @@ const inner = (c: Config, type: number) =>
   listOf<{ AIIoTType?: Val; OpenFlag?: Val }>(findKey(c.InAIIoT, "IoTS")).find((i) => String(i?.AIIoTType) == String(type));
 const iotSet = (type: number, on: boolean) => camNow().call("3432", { AIIoTType: String(type), AIIoTID: "0", OpenFlag: on ? "1" : "0" });
 
+const imageLoad = async () => {
+  const c = (await camCfg()).Camera || {};
+  return {
+    ir: Number(c.IRRedMode) || 0,
+    inv: Number(c.InversionType) || 1, // 0 (never set) is the normal picture
+    wdr: one(c.WDRMode),
+    lens: +(c.Sensor?.CurrentLenID ?? 0),
+    lenses: +(c.Sensor?.MaxLenCount || 1),
+    osd: one(c.OSDCustomSwitch),
+    name: c.OSDName || "",
+    pos: Number(c.OSDPosition) || 0,
+  };
+};
+type ImageData = Awaited<ReturnType<typeof imageLoad>>;
+const imageSave = async (want: Json, have: Json | undefined) => {
+  // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
+  const d = want as unknown as ImageData, old = have as unknown as ImageData | undefined;
+  if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
+  for (const k of changed(d, old)) {
+    if (k == "ir") await camNow().call("342E", { IRRedMode: d.ir });
+    if (k == "inv") await camNow().call("341A", { Inversion: d.inv, CamID: 0 });
+    if (k == "wdr") await camNow().call("346E", { Status: d.wdr ? 1 : 0 });
+    if (k == "lens") await setLens(d.lens); // also updates the lens buttons on the picture
+    if (k == "osd") await camNow().call("34D0", { DisplayFlag: d.osd ? 1 : 0, OSDType: 1 }, { noReply: true }); // no reply
+    if (k == "name") await camNow().call("341C", { Position: d.pos, Name: d.name });
+  }
+};
 function Image() {
-  const load = async () => {
-    const c = (await camCfg()).Camera || {};
-    return {
-      ir: Number(c.IRRedMode) || 0,
-      inv: Number(c.InversionType) || 1, // 0 (never set) is the normal picture
-      wdr: one(c.WDRMode),
-      lens: +(c.Sensor?.CurrentLenID ?? 0),
-      lenses: +(c.Sensor?.MaxLenCount || 1),
-      osd: one(c.OSDCustomSwitch),
-      name: c.OSDName || "",
-      pos: Number(c.OSDPosition) || 0,
-    };
-  };
-  type Data = Awaited<ReturnType<typeof load>>;
-  const save = async (want: Json, have: Json | undefined) => {
-    // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
-    const d = want as unknown as Data, old = have as unknown as Data | undefined;
-    if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
-    for (const k of changed(d, old)) {
-      if (k == "ir") await camNow().call("342E", { IRRedMode: d.ir });
-      if (k == "inv") await camNow().call("341A", { Inversion: d.inv, CamID: 0 });
-      if (k == "wdr") await camNow().call("346E", { Status: d.wdr ? 1 : 0 });
-      if (k == "lens") await setLens(d.lens); // also updates the lens buttons on the picture
-      if (k == "osd") await camNow().call("34D0", { DisplayFlag: d.osd ? 1 : 0, OSDType: 1 }, { noReply: true }); // no reply
-      if (k == "name") await camNow().call("341C", { Position: d.pos, Name: d.name });
-    }
-  };
   return (
-    <Editor id="Image" load={load} save={save}>
+    <Editor id="Image" load={imageLoad} save={imageSave}>
       {(want, b) => {
         // the camera's config is untyped JSON at the Editor's boundary (the Editor renders this only once it is loaded)
-        const d = () => want() as unknown as Data;
+        const d = () => want() as unknown as ImageData;
         return (
         <>
           <Show when={d().lenses > 1}>
@@ -73,28 +75,28 @@ const streams = async () => {
   const [c, encs] = await Promise.all([camCfg(), encoders().catch(() => null)]); // no ONVIF: the config alone
   return merge(c.Camera?.Streamers, encs);
 };
+type VideoData = { s: Stream[] };
+// the camera's config is untyped JSON at the Editor's boundary
+const videoLoad = async () => ({ s: await streams() }) as unknown as Json;
+const videoSave = async (want: Json, have: Json | undefined) => {
+  // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
+  const d = want as unknown as VideoData, old = have as unknown as VideoData | undefined;
+  if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
+  for (const [i, s] of d.s.entries()) {
+    const o = old.s[i]!, keys = fieldKeys().filter((k) => s[k] !== o[k]); // (`!`: d is old with values changed: the same streams)
+    if (!keys.length) continue;
+    await camNow().call("3418", body(o, Object.fromEntries(keys.map((k) => [k, s[k]]))));
+    const now: Partial<Stream> = (await streams()).find((x) => x.id == s.id) || {};
+    const lost = keys.filter((k) => checkable(s, k) && now[k] !== s[k]);
+    if (lost.length) throw new Error("This camera does not support that (" + lost.join(", ") + ")");
+  }
+};
 function Video() {
-  type Data = { s: Stream[] };
-  // the camera's config is untyped JSON at the Editor's boundary
-  const load = async () => ({ s: await streams() }) as unknown as Json;
-  const save = async (want: Json, have: Json | undefined) => {
-    // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
-    const d = want as unknown as Data, old = have as unknown as Data | undefined;
-    if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
-    for (const [i, s] of d.s.entries()) {
-      const o = old.s[i]!, keys = fieldKeys().filter((k) => s[k] !== o[k]); // (`!`: d is old with values changed: the same streams)
-      if (!keys.length) continue;
-      await camNow().call("3418", body(o, Object.fromEntries(keys.map((k) => [k, s[k]]))));
-      const now: Partial<Stream> = (await streams()).find((x) => x.id == s.id) || {};
-      const lost = keys.filter((k) => checkable(s, k) && now[k] !== s[k]);
-      if (lost.length) throw new Error("This camera does not support that (" + lost.join(", ") + ")");
-    }
-  };
   return (
-    <Editor id="Video" load={load} save={save}>
+    <Editor id="Video" load={videoLoad} save={videoSave}>
       {(want, b) => {
         // the camera's config is untyped JSON at the Editor's boundary (the Editor renders this only once it is loaded)
-        const d = () => want() as unknown as Data;
+        const d = () => want() as unknown as VideoData;
         return (
         <>
           {/* Index, not For: a changed value must not rebuild the stream's rows (a slider would lose the finger or the
@@ -133,31 +135,31 @@ function Video() {
   );
 }
 
+const audioLoad = async () => {
+  const cfg = await camCfg();
+  const c = cfg.Camera || {};
+  return { vol: Number(c.Volumn) || 0, video: one(c.CamStatus), mic: one(c.MicroPhoneStatus) };
+};
+type AudioData = Awaited<ReturnType<typeof audioLoad>>;
+const audioSave = async (want: Json, have: Json | undefined) => {
+  // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
+  const d = want as unknown as AudioData, old = have as unknown as AudioData | undefined;
+  if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
+  for (const k of changed(d, old)) {
+    if (k == "vol") await camNow().call("34B0", { Volume: d.vol });
+    if (k == "video") await camNow().call("341E", { Status: d.video ? "1" : "0", CamID: "0" });
+    if (k == "mic") await camNow().call("3434", { Status: d.mic ? "1" : "0", CamID: "0" });
+  }
+};
 function Audio() {
   const [sounds, setSounds0] = createSignal<string[]>(cached<string[]>("sounds") ?? []);
   const setSounds = (l: string[]) => setSounds0(remember("sounds", l));
   const [sound, setSound] = createSignal("");
   camNow().call<{ SoundList?: ({ Name?: string } | null)[] }>("34A0", { SoundType: 0 })
     .then((b) => setSounds((b.SoundList || []).map((s) => s?.Name).filter((n): n is string => Boolean(n))), () => {});
-  const load = async () => {
-    const cfg = await camCfg();
-    const c = cfg.Camera || {};
-    return { vol: Number(c.Volumn) || 0, video: one(c.CamStatus), mic: one(c.MicroPhoneStatus) };
-  };
-  type Data = Awaited<ReturnType<typeof load>>;
-  const save = async (want: Json, have: Json | undefined) => {
-    // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
-    const d = want as unknown as Data, old = have as unknown as Data | undefined;
-    if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
-    for (const k of changed(d, old)) {
-      if (k == "vol") await camNow().call("34B0", { Volume: d.vol });
-      if (k == "video") await camNow().call("341E", { Status: d.video ? "1" : "0", CamID: "0" });
-      if (k == "mic") await camNow().call("3434", { Status: d.mic ? "1" : "0", CamID: "0" });
-    }
-  };
   return (
     <>
-      <Editor id="Audio" load={load} save={save}>
+      <Editor id="Audio" load={audioLoad} save={audioSave}>
         {(_, b) => (
           <>
             <Num label="Speaker volume" range min={0} max={100} b={b("vol")} />
@@ -183,29 +185,29 @@ function Audio() {
   );
 }
 
+const detectionLoad = async () => {
+  const c = await camCfg(), ab = (k: string) => String(findKey(c.InAIIoT, k)) != "0";
+  return {
+    motion: one(inner(c, 1000)?.OpenFlag), hasMotion: ab("MotionAbility"),
+    led: one(inner(c, 1008)?.OpenFlag), hasLed: ab("StatusLampAbility"),
+  };
+};
+type DetectionData = Awaited<ReturnType<typeof detectionLoad>>;
+const detectionSave = async (want: Json, have: Json | undefined) => {
+  // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
+  const d = want as unknown as DetectionData, old = have as unknown as DetectionData | undefined;
+  if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
+  for (const k of changed(d, old)) {
+    if (k == "motion") await iotSet(1000, d.motion);
+    if (k == "led") await iotSet(1008, d.led);
+  }
+};
 function Detection() {
-  const load = async () => {
-    const c = await camCfg(), ab = (k: string) => String(findKey(c.InAIIoT, k)) != "0";
-    return {
-      motion: one(inner(c, 1000)?.OpenFlag), hasMotion: ab("MotionAbility"),
-      led: one(inner(c, 1008)?.OpenFlag), hasLed: ab("StatusLampAbility"),
-    };
-  };
-  type Data = Awaited<ReturnType<typeof load>>;
-  const save = async (want: Json, have: Json | undefined) => {
-    // the camera's config is untyped JSON at the Editor's boundary: back to this tab's shape
-    const d = want as unknown as Data, old = have as unknown as Data | undefined;
-    if (!old) throw new Error("Not loaded"); // (cannot happen: the Editor sets have with want; the old JS threw here too)
-    for (const k of changed(d, old)) {
-      if (k == "motion") await iotSet(1000, d.motion);
-      if (k == "led") await iotSet(1008, d.led);
-    }
-  };
   return (
-    <Editor id="Detection" load={load} save={save}>
+    <Editor id="Detection" load={detectionLoad} save={detectionSave}>
       {(want, b) => {
         // the camera's config is untyped JSON at the Editor's boundary (the Editor renders this only once it is loaded)
-        const d = () => want() as unknown as Data;
+        const d = () => want() as unknown as DetectionData;
         return (
         <>
           <Show when={d().hasMotion}><Check label="Motion detection" b={b("motion")} /></Show>
@@ -217,6 +219,14 @@ function Detection() {
     </Editor>
   );
 }
+
+// The tabs whose values the configuration backup keeps: the same load and save as the tabs use.
+export const SECTIONS: { id: string; load: () => Promise<Json>; save: (want: Json, have: Json | undefined) => Promise<unknown> }[] = [
+  { id: "Image", load: imageLoad, save: imageSave },
+  { id: "Video", load: videoLoad, save: videoSave },
+  { id: "Audio", load: audioLoad, save: audioSave },
+  { id: "Detection", load: detectionLoad, save: detectionSave },
+];
 
 const two = (n: number) => String(n).padStart(2, "0");
 const CARD: Record<string, string> = { 0: "No card", 1: "Normal", 2: "No card", 3: "Error" };
@@ -268,21 +278,18 @@ function Device() {
       <AddonSwitch name="local-only" title="Local-only mode (blocks the internet)"
         note="The camera's own programs cannot reach the internet: no cloud, no phone-home, no internet time (set the clock above). Everything on the local network keeps working, the Wi-Fi repeater's clients too." />
       <LightPins />
+      <Backup />
     </>
   );
 }
 
-// An add-on's config file (key=value lines) through carecam_ws's GET/PUT /addon/NAME (no login; the page comes from
-// the same server). `conf` is null while the add-on is not installed (GET answers 404: a cached copy is dropped, the
+// An add-on's config file (key=value lines), through addon.ts. `conf` is null while the add-on is not installed (GET answers 404: a cached copy is dropped, the
 // add-on was removed). The file on the camera is the truth: each reply replaces `conf`.
 function addonConf(name: string) {
-  const [conf, setConf0] = createSignal<Record<string, string> | null>(cached("addon:" + name) ?? null);
-  const setConf = (c: Record<string, string> | null) => setConf0(remember("addon:" + name, c));
+  const [conf, setConf0] = createSignal<AddonConf | null>(cached("addon:" + name) ?? null);
+  const setConf = (c: AddonConf | null) => setConf0(remember("addon:" + name, c));
   const req = async (body?: string) => {
-    const r = await fetch(`/addon/${name}`, { method: body ? "PUT" : "GET", body });
-    if (r.status == 404) setConf(null);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    setConf(Object.fromEntries((await r.text()).split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])));
+    try { setConf(await addonReq(name, body)); } catch (x) { if (x instanceof AddonError && x.status == 404) setConf(null); throw x; }
   };
   void req().catch(() => {});
   return { conf, req };

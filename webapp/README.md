@@ -67,7 +67,11 @@ space that is left, with a toolbar under it; the settings open in a side panel (
   - Device: model, firmware, camera time, WiFi and signal, IP, MAC, SD card, the RTSP URL; set the time from this
     computer (`343c`); reboot (`3412`, with a confirm). There is no factory reset, format or WiFi setting. Below
     them, the switches of the installed add-ons (Wi-Fi repeater, lights only when watched, local-only mode), and with
-    `lights-only-when-watched` the light pins panel (infrared LEDs and IR-cut filter by hand).
+    `lights-only-when-watched` the light pins panel (infrared LEDs and IR-cut filter by hand). Last, the
+    configuration backup: *Export* saves the Image, Video, Audio and Detection tabs and the add-ons' settings
+    (`addon:NAME`) in one JSON file, read with the tabs' own code. **The file includes the Wi-Fi repeater's
+    password.** *Import* shows which sections differ and applies the ones picked, through the same code as the tabs;
+    values the file does not have stay as they are, and sections the camera lacks are skipped.
 
 Note: the camera seems to keep one ZJ session per token: another client's login (the Home Assistant integration,
 the vendor app) can end the page's session. The page reconnects by itself (and so does the integration).
