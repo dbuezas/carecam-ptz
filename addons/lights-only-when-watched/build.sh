@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds out/lightsd for the CareCam: lightsd.c (the same file as in my XM camera repo, icsee-ptz) with this camera's
-# gpio.h, musl's headers and no C library (../shared/minilibc.c and ../../webapp/bridge/start.s instead: minilibc.c
-# says why), ARMv6 flags as for webapp/bridge/carecam_ws.
+# Builds out/lightsd for the CareCam: lightsd.c (from my XM camera repo, icsee-ptz, with this camera's paths), this
+# camera's gpio.h, musl's headers and no C library (../shared/minilibc.c and ../../webapp/bridge/start.s instead:
+# minilibc.c says why), ARMv6 flags as for webapp/bridge/carecam_ws.
 set -e
 cd "$(dirname "$0")"
 mkdir -p out

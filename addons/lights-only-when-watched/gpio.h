@@ -50,11 +50,21 @@ struct board {
 	int cut_night, cut_day; /* the IR-cut coil's pins (gpio_ircoff, gpio_ircon); -1: none */
 };
 
+/* the value of "key=" at the start of a line of board.cfg (the first line too), or NULL */
+static const char *cfg_val(const char *buf, const char *key)
+{
+	size_t l = strlen(key);
+	for (const char *p = buf; p && *p; p = strchr(p, '\n'), p = p ? p + 1 : p)
+		if (!strncmp(p, key, l))
+			return p + l;
+	return 0;
+}
+
 /* key's number in board.cfg, -1 if it is missing or not a pin */
 static int cfg_pin(const char *buf, const char *key)
 {
-	const char *v = strstr(buf, key);
-	int n = v ? atoi(v + strlen(key)) : -1;
+	const char *v = cfg_val(buf, key);
+	int n = v ? atoi(v) : -1;
 	return n >= 0 && n < NGPIO ? n : -1;
 }
 
@@ -67,13 +77,13 @@ static const struct board *board(void)
 	b.pins[0] = 0;
 	if (slurp(BOARD_CFG, buf, sizeof buf) <= 0)
 		return &b;
-	if ((b.ir = cfg_pin(buf, "\ngpio_infrared=")) >= 0) {
-		char *v = strstr(buf, "\ngpio_infrared_val=");
-		on_value = b.ir_on = !v || v[19] == '0';
+	if ((b.ir = cfg_pin(buf, "gpio_infrared=")) >= 0) {
+		const char *v = cfg_val(buf, "gpio_infrared_val=");
+		on_value = b.ir_on = !v || *v == '0';
 		snprintf(b.pins, sizeof b.pins, "%d", b.ir);
 	}
-	b.cut_night = cfg_pin(buf, "\ngpio_ircoff=");
-	b.cut_day = cfg_pin(buf, "\ngpio_ircon=");
+	b.cut_night = cfg_pin(buf, "gpio_ircoff=");
+	b.cut_day = cfg_pin(buf, "gpio_ircon=");
 	if (b.cut_night < 0 || b.cut_day < 0 || b.cut_night == b.cut_day) /* a one-pin IR-cut: not handled */
 		b.cut_night = b.cut_day = -1;
 	return &b;

@@ -1,16 +1,15 @@
 /* lightsd: the lights-only-when-watched add-on (README.md). At night the camera's main program turns on the infrared
  * (and white) lights; lightsd keeps them off while no one watches the video and nothing is written to the SD card.
  *
- *   lightsd [conf]        default /mnt/mtd/lights-only-when-watched.conf
+ *   lightsd [conf]        default /app/userdata/lights-only-when-watched.conf
  *
  * Every 100 ms it reads:
  * - watched: the IP packets the camera itself sent (forwarded and loopback packets left out) in the last second.
  *   Video is at least one packet a frame, 30 to 100 a second; with no viewer the camera sends 1 to 3 a second, 12
- *   at most (Home Assistant's polls, MQTT, NTP). Every way of watching counts: RTSP, DVRIP, the web app, the phone
- *   app.
+ *   at most (Home Assistant's polls, NTP). Every way of watching counts: RTSP, the web app, the phone app.
  * - recording: the sectors written to an SD card (/proc/diskstats) went up.
- * And once a second the config file: enabled=0 turns the add-on off (the lights work as stock); pins=86,87 sets the
- * light pins (default: the board's, from gpio.h). A missing file means on. The lights are kept off from idle_s
+ * And once a second the config file: enabled=0 turns the add-on off (the lights work as stock); pins=25 sets the
+ * light pins, comma-separated (default: the board's, from gpio.h). A missing file means on. The lights are kept off from idle_s
  * (default 3) seconds after the last of these, while the add-on is on, so a stream that stalls for a moment does not
  * turn them off.
  *
@@ -35,7 +34,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define CONF "/mnt/mtd/lights-only-when-watched.conf"
+#ifndef CONF
+#define CONF "/app/userdata/lights-only-when-watched.conf"
+#endif
 #define WATCH_PKTS 25 /* packets in 1 s: watched */
 #ifndef PANEL
 #define PANEL "/var/run/light-pins"
@@ -299,7 +300,7 @@ int main(int argc, char **argv)
 			busy_until = t + c.idle_s;
 		sent[tick % 10] = s;
 		last_sd = w;
-		if (tick % 10 == 0) { /* at boot /mnt/custom may not be mounted yet: the board is looked up every time */
+		if (tick % 10 == 0) { /* the board file is read again every time (at boot it may not be there yet) */
 			c = read_conf(conf_path);
 			b = board();
 			pins_set(*c.pins ? c.pins : b->pins);
