@@ -29,9 +29,8 @@ The config is `/app/userdata/repeater.conf` (`ssid=`, `pass=`, `enabled=`; the o
 README). `repeaterd` reads it every 5 s, so a change needs no restart. Log: `/var/run/repeater/log`.
 
 With [`web-page-on-port-80`](../web-page-on-port-80/), Home Assistant shows a switch and the network's name and
-password (the bridge serves the config: `GET /addon/wifi-repeater`, and `PUT` with some `key=value` lines to change
-them; no login, like the rest of this camera). The integration looks for the add-on when it loads: reload it after
-installing the add-on.
+password (the bridge serves the config: [`/addon/NAME`](../README.md#how-they-fit-together)). The integration looks
+for the add-on when it loads: reload it after installing the add-on.
 
 ## Tested
 

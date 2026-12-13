@@ -126,7 +126,9 @@ class AddonCoordinator(DataUpdateCoordinator[dict[str, str]]):
                 return
             if found is None:
                 cancel = async_call_later(self.hass, PROBE_AGAIN, again)
-            elif found:
+            elif found and not self.config_entry.runtime_data.reload_scheduled:
+                # several add-ons may appear at once: one reload sets them all up
+                self.config_entry.runtime_data.reload_scheduled = True
                 self.hass.config_entries.async_schedule_reload(
                     self.config_entry.entry_id
                 )

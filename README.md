@@ -53,6 +53,9 @@ cloud**, using the same protocol the app uses.
 - **Wi-Fi repeater** – on/off, network name and password, with the
   [`wifi-repeater`](addons/wifi-repeater/) add-on (and `web-page-on-port-80`, which serves its
   settings). The password's state is a mask, never the password.
+- **Lights only when watched** – on/off, with the
+  [`lights-only-when-watched`](addons/lights-only-when-watched/) add-on (and `web-page-on-port-80`):
+  at night the infrared LEDs stay off while no one watches.
 - **Local-only mode (blocks the internet)** – one switch cuts the camera off from the internet
   (cloud, phone-home, internet time), with the [`local-only`](addons/local-only/) add-on (and
   `web-page-on-port-80`). Everything local keeps working. Use **Sync clock** to set its time.
