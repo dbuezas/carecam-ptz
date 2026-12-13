@@ -38,7 +38,8 @@ instead of guessing: see each README.
 
 A factory reset deletes `/app/userdata`: the add-ons, `boot.sh`, the saved root password and the camera's
 settings (`ipc.db`). The flashed hook (`start-mods-at-boot`) and `/app/res` (the voice prompts) stay. After
-the camera is set up again, install the add-ons again with `install.py`; no new flash is needed.
+the camera is set up again, install the add-ons again with `install.py`; no new flash is needed. Their settings
+are gone with them (the Wi-Fi repeater's name and password too), so a reset camera can be given away.
 
 ## How they fit together
 

@@ -97,8 +97,8 @@ improvement is an add-on, installed from a computer with
 - [`start-mods-at-boot`](addons/start-mods-at-boot/) – flashed once from the SD card, so the
   other add-ons start at every boot.
 - [`web-page-on-port-80`](addons/web-page-on-port-80/) – a web page on the camera itself
-  (`http://CAMERA_IP/`): live video, PTZ, lens, presets, settings
-  ([`webapp/`](webapp/README.md)).
+  (`http://CAMERA_IP/`): live video, PTZ, lens, presets, settings, and a configuration backup (export and import,
+  the add-ons' settings included) ([`webapp/`](webapp/README.md)).
 - [`onvif-zoom-switches-lens`](addons/onvif-zoom-switches-lens/) – ONVIF zoom switches the lens.
 - [`speaker-volume-works`](addons/speaker-volume-works/) – the speaker volume really applies;
   volume 0 silences everything, power-on prompts, siren and doorbell included.
