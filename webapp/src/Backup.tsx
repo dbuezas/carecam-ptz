@@ -2,12 +2,13 @@ import { createSignal, For, Show } from "solid-js";
 import { device } from "./state";
 import { Button, toast, type Json } from "./ui";
 import { SECTIONS } from "./Settings";
-import { addonReq, AddonError, BACKUP_ADDONS, confText, type AddonConf } from "./addon";
+import { addonReq, AddonError, BACKUP_ADDONS, confText, restoreConf, sameConf, type AddonConf } from "./addon";
 
 // Export / import of the settings this page can change, as one JSON file. Each tab's values are read and written by
 // the same load() and save() as the tab itself (Settings.tsx SECTIONS), so the file has the page's names ("Image":
 // { ir, inv, ... }), not the camera's commands. The add-ons' settings are "addon:NAME" sections (their key=value
-// lines). Import shows what differs and applies the sections picked; values a file does not have stay as they are.
+// lines). Import shows what differs and applies the sections picked. A tab's values the file does not have stay as they
+// are; an add-on's keys the file does not have go back to the add-on's default, so the add-on ends up as the file says.
 type Sections = Record<string, Json>;
 
 async function readAll(): Promise<Sections> {
@@ -23,13 +24,17 @@ const isObj = (v: unknown): v is Record<string, Json> => !!v && typeof v == "obj
 const same = (a: Json | undefined, b: Json | undefined): boolean => JSON.stringify(a) == JSON.stringify(b);
 const errorText = (x: unknown): string => (x instanceof Error ? x.message : String(x));
 
-// what a section becomes: the camera's values now, with the file's on top
-const merged = (now: Json | undefined, file: Json): Json => (isObj(now) && isObj(file) ? { ...now, ...file } : file);
+const asConf = (v: Json | undefined): AddonConf => Object.fromEntries(Object.entries(isObj(v) ? v : {}).map(([k, x]) => [k, String(x)]));
+// what a section becomes: a tab's values now with the file's on top; an add-on's file as the file says (addon.ts)
+const merged = (name: string, now: Json | undefined, file: Json): Json =>
+  name.startsWith("addon:") ? restoreConf(asConf(now), asConf(file)) : isObj(now) && isObj(file) ? { ...now, ...file } : file;
+const sameSection = (name: string, a: Json | undefined, b: Json | undefined): boolean =>
+  name.startsWith("addon:") ? sameConf(asConf(a), asConf(b)) : same(a, b);
 
 async function write(name: string, want: Json, now: Json): Promise<void> {
   if (name.startsWith("addon:")) {
-    const c: AddonConf = Object.fromEntries(Object.entries(isObj(want) ? want : {}).map(([k, v]) => [k, String(v)]));
-    await addonReq(name.slice(6), confText(c));
+    const n = name.slice(6);
+    await addonReq(n, confText(restoreConf(await addonReq(n), asConf(want))));
     return;
   }
   await SECTIONS.find((s) => s.id == name)!.save(want, now); // (`!`: only sections this page has get here)
@@ -64,8 +69,8 @@ export default function Backup() {
     if (!isObj(file) || file.format != "carecam-config/1" || !isObj(file.sections)) return toast("Not a CareCam configuration file");
     const now = await readAll();
     const rows = Object.entries(file.sections).map(([name, val]): Row => {
-      const want = merged(now[name], val);
-      return { name, want, now: now[name], missing: !(name in now), diff: !same(want, now[name]) };
+      const want = merged(name, now[name], val);
+      return { name, want, now: now[name], missing: !(name in now), diff: !sameSection(name, want, now[name]) };
     });
     setImp({ model: String(file.model ?? ""), rows, pick: {}, done: {} });
   };

@@ -70,8 +70,9 @@ space that is left, with a toolbar under it; the settings open in a side panel (
     `lights-only-when-watched` the light pins panel (infrared LEDs and IR-cut filter by hand). Last, the
     configuration backup: *Export* saves the Image, Video, Audio and Detection tabs and the add-ons' settings
     (`addon:NAME`) in one JSON file, read with the tabs' own code. **The file includes the Wi-Fi repeater's
-    password.** *Import* shows which sections differ and applies the ones picked, through the same code as the tabs;
-    values the file does not have stay as they are, and sections the camera lacks are skipped.
+    password.** *Import* shows which sections differ and applies the ones picked, through the same code as the tabs.
+    A tab's values the file does not have stay as they are; an add-on's keys the file does not have go back to their
+    default, so the add-on ends up as the file says. Sections the camera lacks are skipped.
 
 Note: the camera seems to keep one ZJ session per token: another client's login (the Home Assistant integration,
 the vendor app) can end the page's session. The page reconnects by itself (and so does the integration).
