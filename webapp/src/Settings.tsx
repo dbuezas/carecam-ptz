@@ -231,8 +231,8 @@ export const SECTIONS: { id: string; load: () => Promise<Json>; save: (want: Jso
 const two = (n: number) => String(n).padStart(2, "0");
 const CARD: Record<string, string> = { 0: "No card", 1: "Normal", 2: "No card", 3: "Error" };
 
-// What each CareCam port is, for the Device tab. The page lists every open port from the kernel (carecam_ws /ports);
-// these are only the labels. A port with no label is shown as its program's name alone.
+// What each CareCam port is for (by port number), for the Device tab. The page lists every open port from the kernel
+// (carecam_ws /ports); these are only the labels.
 const PORT_LABEL: Record<string, string> = {
   "tcp 23": "telnet (root; CVE-2026-51405)",
   "tcp 80": "this web page",
@@ -243,6 +243,13 @@ const PORT_LABEL: Record<string, string> = {
   "tcp 16668": "the apps' and Home Assistant's control channel",
   "udp 3702": "ONVIF discovery",
   "udp 16658": "the apps' camera search",
+};
+// which program (and so which add-on or vendor process) opened the port, by its process name — works for a random port
+const PROG_LABEL: Record<string, string> = {
+  carecam_ws: "this web app", apollo: "the camera's own firmware", noodles: "the camera's own firmware",
+  inetd: "telnet (inetd)", localonlyd: "local-only add-on", lightsd: "lights-only-when-watched add-on",
+  repeaterd: "Wi-Fi repeater add-on", dhcpfwd: "Wi-Fi repeater add-on", mdnsrelay: "Wi-Fi repeater add-on",
+  hostapd: "Wi-Fi repeater add-on",
 };
 
 // The open ports, from carecam_ws GET /ports: "proto port program" lines. One table; a known port gets a note.
@@ -261,12 +268,12 @@ function Ports() {
         <For each={ports()}>{(l) => {
           const m = /^(\w+) (\d+) (.*)$/.exec(l);
           if (!m) return null;
-          const label = PORT_LABEL[`${m[1]} ${m[2]}`];
-          return <tr><td>{m[2]}/{m[1]}</td><td>{m[3] == "?" ? "unknown program" : m[3]}</td><td class="dim">{label || ""}</td></tr>;
+          const note = [PROG_LABEL[m[3]!], PORT_LABEL[`${m[1]} ${m[2]}`]].filter(Boolean).join(" — ");
+          return <tr><td>{m[2]}/{m[1]}</td><td>{m[3] == "?" ? "unknown program" : m[3]}</td><td class="dim">{note}</td></tr>;
         }}</For>
       </tbody></table>
       <p class="dim">Every port open to the network, as the camera itself lists them, with the program that opened it.
-        The note says what the port is believed to be.</p>
+        The note says which add-on or process it belongs to, and what the port is for.</p>
     </Show>
   );
 }
