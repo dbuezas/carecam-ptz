@@ -236,7 +236,7 @@ const CARD: Record<string, string> = { 0: "No card", 1: "Normal", 2: "No card", 
 // (carecam_ws /ports); these are only the labels.
 const PORT_LABEL: Record<string, string> = {
   "tcp 23": "telnet, root, CVE-2026-51405",
-  "tcp 80": "this page",
+  "tcp 80": "web server and API",
   "tcp 843": "vendor channel, answers CVE probes",
   "tcp 1300": "root command channel, CVE-2026-51402",
   "tcp 6688": "ONVIF and JPEG snapshot, CVE-2026-51404",
@@ -246,11 +246,12 @@ const PORT_LABEL: Record<string, string> = {
   "udp 16658": "camera search",
   "udp 67": "DHCP",
   "udp 5353": "mDNS .local",
+  "mdnsrelay udp": "mDNS relay, one-shot queries",
 };
 // which add-on or process a program belongs to, by its process name (so even a random port of it gets an owner)
 const FIRMWARE = "Camera firmware";
 const PROG_LABEL: Record<string, string> = {
-  apollo: FIRMWARE, noodles: FIRMWARE, carecam_ws: "This web app", inetd: "telnet",
+  apollo: FIRMWARE, noodles: FIRMWARE, carecam_ws: "Web app", inetd: "telnet",
   localonlyd: "local-only add-on", lightsd: "lights-only-when-watched add-on", repeaterd: "Wi-Fi repeater add-on",
   dhcpfwd: "Wi-Fi repeater add-on", mdnsrelay: "Wi-Fi repeater add-on", hostapd: "Wi-Fi repeater add-on",
 };
