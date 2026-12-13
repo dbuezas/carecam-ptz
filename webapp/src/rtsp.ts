@@ -6,6 +6,7 @@
 // { codec: "h264", key, data, w, h, fps }.
 import { md5 } from "./md5";
 import { spsSize, type Frame } from "./codec";
+import type { Law } from "./audio";
 
 // an RTSP reply: status, headers (names in lower case), body
 interface Res { status: number; h: Record<string, string>; body: string }
@@ -32,6 +33,8 @@ export class Rtsp {
   authTried?: boolean;
   onClose?: (err: Error) => void;
   onFrame?: (f: Frame) => void;
+  onSound?: (data: Uint8Array, law: Law) => void;
+  law?: Law; // the sound track's G.711 law, once it is set up
   pt?: number; // the video's RTP payload type
   sps?: Uint8Array;
   pps?: Uint8Array;
@@ -91,6 +94,7 @@ export class Rtsp {
         const n = (all[o + 2]! << 8) | all[o + 3]!;
         if (all.length - o < 4 + n) break;
         if (all[o + 1] == 0) this.rtp(all.subarray(o + 4, o + 4 + n));
+        else if (all[o + 1] == 2) this.sound(all.subarray(o + 4, o + 4 + n));
         o += 4 + n;
         continue;
       }
@@ -143,8 +147,9 @@ export class Rtsp {
     return r;
   }
 
-  // Start the video. onFrame gets one Annex B access unit at a time.
-  async play(onFrame: (f: Frame) => void) {
+  // Start the video, and the sound if the camera has a G.711 track. onFrame gets one Annex B access unit at a time,
+  // onSound each sound packet's samples.
+  async play(onFrame: (f: Frame) => void, onSound?: (data: Uint8Array, law: Law) => void) {
     await this.req("OPTIONS", this.url);
     const d = await this.req("DESCRIBE", this.url, { Accept: "application/sdp" });
     const base = d.h["content-base"] || d.h["content-location"] || this.url + "/";
@@ -162,6 +167,19 @@ export class Rtsp {
     this.session = sess.split(";")[0];
     const timeout = +(/timeout=(\d+)/.exec(sess)?.[1] || 60);
     this.onFrame = onFrame;
+    // the sound: the camera's G.711 track (PCMU here) on interleaved channels 2-3 of the same session; a camera
+    // without one, or one that refuses it, just plays without sound
+    const snd = d.body.split(/\r?\n(?=m=)/).find((x) => x.startsWith("m=audio"));
+    const law: Law | undefined = snd && /PCMU\/8000|^m=audio \d+ \S+ 0\b/i.test(snd) ? "ulaw" : snd && /PCMA\/8000|^m=audio \d+ \S+ 8\b/i.test(snd) ? "alaw" : undefined;
+    if (snd && law) {
+      const actl = /a=control:(\S+)/.exec(snd)?.[1] || "";
+      const atrack = /^rtsp:/i.test(actl) ? actl : base.replace(/\/?$/, "/") + actl;
+      try {
+        await this.req("SETUP", atrack, { Transport: "RTP/AVP/TCP;unicast;interleaved=2-3" });
+        this.law = law;
+        this.onSound = onSound;
+      } catch { /* no sound */ }
+    }
     await this.req("PLAY", this.url, { Range: "npt=0.000-" });
     // keepalive well within the session timeout; a refused one ends the connection (the owner reconnects)
     this.alive = setInterval(() => this.send("GET_PARAMETER", this.url, {}).catch(() => {}), Math.max(5, timeout / 3) * 1000);
@@ -171,6 +189,15 @@ export class Rtsp {
     const t = n[0]! & 31; // (`!`: an empty one gives undefined & 31 = 0, as before)
     if (t == 7) { this.sps = n; try { Object.assign(this, spsSize(n)); } catch {} }
     else if (t == 8) this.pps = n;
+  }
+
+  // One sound RTP packet: its payload is the G.711 samples
+  sound(p: Uint8Array) {
+    if (p.length < 12 || !this.law) return;
+    let o = 12 + (p[0]! & 15) * 4;
+    if (p[0]! & 16) o += 4 + ((p[o + 2]! << 8) | p[o + 3]!) * 4; // header extension
+    const end = p[0]! & 32 ? p.length - p[p.length - 1]! : p.length; // padding
+    if (o < end) this.onSound?.(p.slice(o, end), this.law);
   }
 
   // One RTP packet (RFC 3550 header, RFC 6184 payload)

@@ -8,6 +8,8 @@
  *   /onvif -> 127.0.0.1:6688  the camera's ONVIF server (the page speaks HTTP/SOAP; the only place the sub and
  *                             low streams' real frame rate etc. can be read)
  * A plain GET (no Upgrade) gets the page file, if one was given.
+ *   GET /ports           every port open to the network (not loopback), from the kernel's socket tables, with the
+ *                        program that holds it: "tcp 554 apollo" lines, TCP first, then by port
  *   GET /addons          the installed add-ons (../../addons), one name per line: the files in /app/userdata/boot.d
  *   GET/PUT /addon/NAME  the config of add-on NAME (wifi-repeater, lights-only-when-watched, local-only; light-pins,
  *                        the light pins panel of lightsd), key=value lines; PUT merges the keys it sends
@@ -77,6 +79,7 @@ static word sys6(word nr, word a, word b, word c, word d, word e, word f)
 #define SYS_sendmsg 296
 #define SYS_rename 38
 #define SYS_fsync 118
+#define SYS_readlink 85
 
 static int xopen(const char *p, int flags) { return (int)S2(SYS_open, p, flags); }
 static word xwrite(int fd, const void *b, size_t n) { return S3(SYS_write, fd, b, n); }
@@ -299,6 +302,154 @@ static char *addons_list(char *e, char *end)
 	return e;
 }
 
+/* GET /ports: the listening TCP sockets and the unconnected UDP ones in /proc/net/{tcp,tcp6,udp,udp6}, without
+ * loopback ones; each socket's inode is found among the links /proc/PID/fd/N -> "socket:[INODE]", and its program
+ * is /proc/PID/cmdline's first word. "?" when no process shows it (a kernel socket). */
+#define MAXP 64
+struct port { unsigned long inode; unsigned port; int udp; char name[16]; };
+static unsigned long hexnum(const char *s, const char **end)
+{
+	unsigned long v = 0;
+	for (;; s++) {
+		int d = *s >= '0' && *s <= '9' ? *s - '0' : *s >= 'A' && *s <= 'F' ? *s - 'A' + 10 : *s >= 'a' && *s <= 'f' ? *s - 'a' + 10 : -1;
+		if (d < 0) break;
+		v = v * 16 + d;
+	}
+	if (end) *end = s;
+	return v;
+}
+static unsigned long decnum(const char *s)
+{
+	unsigned long v = 0;
+	while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
+	return v;
+}
+static int ports_in(const char *path, int udp, struct port *p, int n)
+{
+	static char buf[32768]; /* about 200 sockets: a longer table is cut */
+	int f = xopen(path, O_RDONLY), len = 0;
+	word r;
+	if (f < 0) return n;
+	while (len < (int)sizeof buf - 1 && (r = xread(f, buf + len, sizeof buf - 1 - len)) > 0) len += r;
+	xclose(f);
+	buf[len] = 0;
+	char *l = buf + xstrcspn(buf, "\n");
+	for (; *l && *++l && n < MAXP; l += xstrcspn(l, "\n")) {
+		const char *a = l + xstrcspn(l, ":\n"), *e; /* "  sl: LOCAL:PORT REMOTE:PORT ST ..." */
+		if (*a != ':') break;
+		a++;
+		while (*a == ' ') a++;
+		const char *addr = a;
+		hexnum(a, &e);
+		int alen = e - addr;
+		unsigned port = hexnum(e + 1, &e), rport, st;
+		hexnum(e + 1, &e); /* remote address */
+		rport = hexnum(e + 1, &e);
+		st = hexnum(e + 1, &e);
+		if (udp ? st != 7 || rport : st != 0x0a) continue;
+		/* loopback: 127.x.x.x (the first byte is the last pair in the kernel's order) or ::1 */
+		if ((alen == 8 && addr[6] == '7' && addr[7] == 'F') || (alen == 32 && !xstrncmp(addr, "0000000000000000000000000100000", 31))) continue;
+		for (int i = 0; i < 5 && *e; i++) { /* tx:rx tr:when retr uid timeout, then the inode */
+			while (*e == ' ') e++;
+			while (*e && *e != ' ') e++;
+		}
+		while (*e == ' ') e++;
+		unsigned long inode = decnum(e);
+		int dup = 0;
+		for (int i = 0; i < n; i++) dup |= p[i].port == port && p[i].udp == udp;
+		if (dup) continue; /* the same port on IPv4 and IPv6 */
+		p[n].inode = inode; p[n].port = port; p[n].udp = udp; p[n].name[0] = '?'; p[n].name[1] = 0;
+		n++;
+	}
+	return n;
+}
+/* each entry name of a directory, through getdents64; fn(name, arg) */
+static void each_entry(const char *dir, void (*fn)(const char *, void *), void *arg)
+{
+	int d = xopen(dir, O_RDONLY | 0x4000 /* O_DIRECTORY (ARM) */);
+	if (d < 0) return;
+	unsigned char b[1024];
+	word n;
+	while ((n = S3(SYS_getdents64, d, b, sizeof b)) > 0)
+		for (word o = 0; o < n; o += (b[o + 16] | b[o + 17] << 8)) /* ino 8, off 8, reclen 2, type 1, name */
+			if (b[o + 19] != '.') fn((const char *)b + o + 19, arg);
+	xclose(d);
+}
+struct pscan { struct port *p; int n; const char *pid; char dir[40]; };
+static void scan_fd(const char *fd, void *arg)
+{
+	struct pscan *s = arg;
+	char path[64], link[64];
+	xstpcpy(xstpcpy(xstpcpy(path, s->dir), "/"), fd);
+	word m = S3(SYS_readlink, path, link, sizeof link - 1);
+	if (m < 9 || xstrncmp(link, "socket:[", 8)) return;
+	link[m] = 0;
+	unsigned long inode = decnum(link + 8);
+	for (int i = 0; i < s->n; i++) {
+		struct port *q = &s->p[i];
+		if (q->inode != inode || q->name[0] != '?') continue;
+		/* the program file's name (argv[0] without its folder), as netstat shows it: /proc/PID/comm is the thread's
+		 * name, and apollo names its thread "main" */
+		char cl[128];
+		xstpcpy(xstpcpy(xstpcpy(path, "/proc/"), s->pid), "/cmdline");
+		int f = xopen(path, O_RDONLY);
+		word c = f >= 0 ? xread(f, cl, sizeof cl - 1) : -1;
+		if (f >= 0) xclose(f);
+		cl[c > 0 ? c : 0] = 0;
+		const char *b = cl;
+		for (const char *x = cl; *x; x++) if (*x == '/') b = x + 1;
+		size_t l = 0;
+		while (b[l] && b[l] != ' ' && l < sizeof q->name - 1) { q->name[l] = b[l]; l++; }
+		q->name[l] = 0;
+		if (!l) { q->name[0] = '?'; q->name[1] = 0; }
+	}
+}
+static void scan_pid(const char *pid, void *arg)
+{
+	struct pscan *s = arg;
+	if (*pid < '1' || *pid > '9') return;
+	size_t l = 0;
+	while (pid[l]) l++;
+	if (l > 20) return;
+	s->pid = pid;
+	xstpcpy(xstpcpy(xstpcpy(s->dir, "/proc/"), pid), "/fd");
+	each_entry(s->dir, scan_fd, s);
+}
+static char *utoa10(unsigned v, char *o) /* no division: libgcc's would need raise() */
+{
+	static const unsigned pw[] = {10000, 1000, 100, 10, 1}; /* a port is < 65536 */
+	int started = 0;
+	for (int i = 0; i < 5; i++) {
+		char d = '0';
+		while (v >= pw[i]) { v -= pw[i]; d++; }
+		if (d != '0' || started || i == 4) { *o++ = d; started = 1; }
+	}
+	return o;
+}
+static char *ports_list(char *e, char *end)
+{
+	struct port p[MAXP];
+	int n = ports_in("/proc/net/tcp", 0, p, 0);
+	n = ports_in("/proc/net/tcp6", 0, p, n);
+	n = ports_in("/proc/net/udp", 1, p, n);
+	n = ports_in("/proc/net/udp6", 1, p, n);
+	struct pscan s;
+	s.p = p; s.n = n; s.pid = "";
+	each_entry("/proc", scan_pid, &s);
+	for (int i = 1; i < n; i++) /* sort: TCP first, then by port */
+		for (int j = i; j > 0 && (p[j - 1].udp > p[j].udp || (p[j - 1].udp == p[j].udp && p[j - 1].port > p[j].port)); j--) {
+			struct port t = p[j]; p[j] = p[j - 1]; p[j - 1] = t;
+		}
+	for (int i = 0; i < n && e + 32 < end; i++) {
+		e = xstpcpy(e, p[i].udp ? "udp " : "tcp ");
+		e = utoa10(p[i].port, e);
+		*e++ = ' ';
+		e = xstpcpy(e, p[i].name);
+		*e++ = '\n';
+	}
+	return e;
+}
+
 /* GET / PUT /addon/NAME: the config of the add-on ../../addons/NAME (key=value lines, which the add-on rereads by
  * itself). PUT sends some keys and gets the whole file back; the other keys stay. The file is written to a new file,
  * then renamed over the old one, so the add-on never reads half of it. No login: port 1300 already gives anyone on
@@ -403,6 +554,13 @@ static void http(struct conn *k)
 	char *req = (char *)k->in, *key = xstrstr(req, "Sec-WebSocket-Key:");
 	if (!xstrncmp(req, "GET /addon/", 11)) return addon_conf(k, req, 0);
 	if (!xstrncmp(req, "PUT /addon/", 11)) return addon_conf(k, req, 1);
+	if (!xstrncmp(req, "GET /ports ", 11)) {
+		static char r[MAXP * 32 + 128];
+		char *e = xstpcpy(r, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+		e = ports_list(e, r + sizeof r);
+		sendall(k->c, r, e - r);
+		return drop(k);
+	}
 	if (!xstrncmp(req, "GET /addons ", 12)) {
 		static char r[1200];
 		char *e = xstpcpy(r, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");

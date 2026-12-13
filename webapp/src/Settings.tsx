@@ -231,6 +231,46 @@ export const SECTIONS: { id: string; load: () => Promise<Json>; save: (want: Jso
 const two = (n: number) => String(n).padStart(2, "0");
 const CARD: Record<string, string> = { 0: "No card", 1: "Normal", 2: "No card", 3: "Error" };
 
+// What each CareCam port is, for the Device tab. The page lists every open port from the kernel (carecam_ws /ports);
+// these are only the labels. A port with no label is shown as its program's name alone.
+const PORT_LABEL: Record<string, string> = {
+  "tcp 23": "telnet (root; CVE-2026-51405)",
+  "tcp 80": "this web page",
+  "tcp 843": "vendor channel (CVE probes)",
+  "tcp 1300": "vendor root command channel (CVE-2026-51402)",
+  "tcp 6688": "ONVIF + JPEG snapshot (CVE-2026-51404)",
+  "tcp 8554": "RTSP video",
+  "tcp 16668": "the apps' and Home Assistant's control channel",
+  "udp 3702": "ONVIF discovery",
+  "udp 16658": "the apps' camera search",
+};
+
+// The open ports, from carecam_ws GET /ports: "proto port program" lines. One table; a known port gets a note.
+function Ports() {
+  const rows = cached<string[]>("ports");
+  const [ports, setPorts] = createSignal<string[] | null>(rows ?? null);
+  if (!rows)
+    fetch("/ports").then((r) => (r.ok ? r.text() : "")).then((t) => {
+      const ls = t.split("\n").map((l) => l.trim()).filter(Boolean);
+      setPorts(remember("ports", ls));
+    }).catch(() => {});
+  return (
+    <Show when={ports()?.length}>
+      <h3>Open ports</h3>
+      <table class="ports"><tbody>
+        <For each={ports()}>{(l) => {
+          const m = /^(\w+) (\d+) (.*)$/.exec(l);
+          if (!m) return null;
+          const label = PORT_LABEL[`${m[1]} ${m[2]}`];
+          return <tr><td>{m[2]}/{m[1]}</td><td>{m[3] == "?" ? "unknown program" : m[3]}</td><td class="dim">{label || ""}</td></tr>;
+        }}</For>
+      </tbody></table>
+      <p class="dim">Every port open to the network, as the camera itself lists them, with the program that opened it.
+        The note says what the port is believed to be.</p>
+    </Show>
+  );
+}
+
 function Device() {
   // replies of 3472 (network), 344E (SD card), 343E (time): strings, as the page reads them
   type Status = Partial<Record<string, string>>;
@@ -278,6 +318,7 @@ function Device() {
       <AddonSwitch name="local-only" title="Local-only mode (blocks the internet)"
         note="The camera's own programs cannot reach the internet: no cloud, no phone-home, no internet time (set the clock above). Everything on the local network keeps working, the Wi-Fi repeater's clients too." />
       <LightPins />
+      <Ports />
       <Backup />
     </>
   );
