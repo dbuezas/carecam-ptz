@@ -53,6 +53,9 @@ cloud**, using the same protocol the app uses.
 - **Wi-Fi repeater** – on/off, network name and password, with the
   [`wifi-repeater`](addons/wifi-repeater/) add-on (and `web-page-on-port-80`, which serves its
   settings). The password's state is a mask, never the password.
+- **Local-only mode (blocks the internet)** – one switch cuts the camera off from the internet
+  (cloud, phone-home, internet time), with the [`local-only`](addons/local-only/) add-on (and
+  `web-page-on-port-80`). Everything local keeps working. Use **Sync clock** to set its time.
 - **Sensors** – Wi‑Fi signal, SD card size / free / status.
 - **Sync clock** – sets the camera's clock and time zone to Home Assistant's
   (the app may leave it on Beijing time). Press again after a DST change.

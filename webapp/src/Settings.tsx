@@ -265,6 +265,8 @@ function Device() {
       <AddonSwitch name="wifi-repeater" title="Wi-Fi repeater" />
       <AddonSwitch name="lights-only-when-watched" title="Lights only when watched"
         note="At night the infrared light stays off while no one watches the video and nothing is recorded to the SD card. It comes on a few seconds after someone starts watching." />
+      <AddonSwitch name="local-only" title="Local-only mode (blocks the internet)"
+        note="The camera's own programs cannot reach the internet: no cloud, no phone-home, no internet time (set the clock above). Everything on the local network keeps working, the Wi-Fi repeater's clients too." />
       <LightPins />
     </>
   );
