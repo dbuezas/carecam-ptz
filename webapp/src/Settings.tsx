@@ -158,7 +158,7 @@ function Audio() {
   return (
     <>
       <Editor id="Audio" load={load} save={save}>
-        {(d, b) => (
+        {(_, b) => (
           <>
             <Num label="Speaker volume" range min={0} max={100} b={b("vol")} />
             <Check label="App video" b={b("video")} />
