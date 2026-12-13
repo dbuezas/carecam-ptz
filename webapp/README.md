@@ -28,6 +28,9 @@ space that is left, with a toolbar under it; the settings open in a side panel (
   The RTSP login is the camera's public factory default (`admin` / `admin123456`). The stream stops while the tab
   is hidden. The stats line shows fps, bitrate, player and lag. RTSP has no "key frame now" request, so after a
   skip the players wait for the next key frame.
+  **Sound** (speaker button): the camera's G.711 audio track, set up on the same RTSP session (interleaved channels
+  2-3) and decoded in the page (`src/audio.ts`); off at each page load, because a browser plays sound only after a
+  click. A camera with no audio track just plays without sound.
   A key frame whose SPS/PPS differ from the last one (a new resolution, frame rate or smart encoding, set here, in
   Home Assistant or in the vendor app) is handed to the same player (`reformat`: a new init segment into the same
   MSE SourceBuffer, or the same WebCodecs decoder configured again). Making a new player each time took a new
@@ -65,7 +68,9 @@ space that is left, with a toolbar under it; the settings open in a side panel (
     stream; RTSP keeps working), play one of the camera's sounds (`34a0` list, `34a4` play).
   - Detection: motion detection and status LED (`3432`), when the camera has them.
   - Device: model, firmware, camera time, WiFi and signal, IP, MAC, SD card, the RTSP URL; set the time from this
-    computer (`343c`); reboot (`3412`, with a confirm). There is no factory reset, format or WiFi setting. Below
+    computer (`343c`); reboot (`3412`, with a confirm). There is no factory reset, format or WiFi setting.
+    **Open ports**: every port open to the network, as the camera's own kernel lists them (`carecam_ws` `GET /ports`),
+    with the program that opened each and, in brackets, what it is believed to be. Below
     them, the switches of the installed add-ons (Wi-Fi repeater, lights only when watched, local-only mode), and with
     `lights-only-when-watched` the light pins panel (infrared LEDs and IR-cut filter by hand). Last, the
     configuration backup: *Export* saves the Image, Video, Audio and Detection tabs and the add-ons' settings
@@ -83,13 +88,14 @@ the vendor app) can end the page's session. The page reconnects by itself (and s
 |---|---|
 | `src/zj.ts`, `src/aes.ts` | ZJ client: 8-byte header + JSON, login, one command at a time; AES-128-CBC in plain JS (the camera's plain-http page has no `crypto.subtle`) |
 | `src/rtsp.ts`, `src/md5.ts` | RTSP client and RTP H.264 depacketizer; MD5 for Digest auth |
+| `src/audio.ts` | G.711 (A-law / mu-law) decode and Web Audio playback of the live sound |
 | `src/onvif.ts`, `src/sha1.ts` | ONVIF reader (HTTP over the bridge, WS-Security digest); SHA-1 in plain JS |
 | `src/video.ts` | the streams' video settings from ONVIF and the config, and the `3418` body |
 | `src/codec.ts`, `src/mp4.ts`, `src/sinks.ts` | from cam-web: Annex B helpers, codec strings, SPS size, fMP4 muxer, players |
 | `src/state.ts` | the one source of truth (`auth`) and the command connection derived from it |
 | `src/digital-ptz.ts` | gesture zoom/pan (from cam-web) |
 | `src/Live.tsx`, `Ptz.tsx`, `Lens.tsx`, `Settings.tsx`, `Login.tsx`, `ui.tsx`, `main.tsx`, `style.css` | the app |
-| `bridge/carecam_ws.c`, `bridge/start.s` | the bridge, page server and `GET /addons` for the camera (freestanding, see below) |
+| `bridge/carecam_ws.c`, `bridge/start.s` | the bridge, page server, `GET /addons`, `GET /ports` and `GET/PUT /addon/NAME` for the camera (freestanding, see below) |
 | `build.sh` | builds `dist/index.html` and `dist/carecam_ws` |
 | `dev-bridge.js` | the same bridge for development, on the computer (to the camera over the LAN) |
 
