@@ -12,16 +12,20 @@ The **Xiongmai XM530 "Sofia" / DVRIP cameras (port 34567)** are a completely dif
 scope** (see that project's `DVRIP-MANUAL.md`).
 
 **Tags.** **(code)** seen in the decompiled `apollo` / its strings / the firmware scripts; **(tested)** confirmed
-on the live unit by a read-only read (this analysis 2026-12-13, or recorded earlier on the same unit); **(app)**
+on the live unit (a read on 2026-12-13, or a test recorded earlier on the same unit, setters included); **(app)**
 read from the Android SDK, not independently reachable in `apollo`; **(unverified)** none of these — the missing
 piece is named. Credentials, tokens, keys, serials, MACs and the real LAN IP are masked; `CAMERA_IP` stands in for
 the camera's address.
 
-**Method.** `apollo`, `dev_ctrl`, `noodles`, `playaudio`, `net_cfg` are UPX-packed static ARM ELFs; unpacked with
-`upx -d` (3.94) and analysed with Ghidra 12 (headless). `apollo` statically links the ZJ "SmartHome" SDK, an ONVIF
-stack, an RTSP server, cJSON and mbedTLS. No tools were installed (upx and Ghidra were already present). Live reads
-used the repository's own framing (`decode/tras_login.py`, `custom_components/carecam/protocol.py`) with the device
-OwnerToken; **only login and getter commands were ever sent** — never a setter, move, reboot, format or upgrade.
+**Method.** `apollo`, `dev_ctrl`, `noodles`, `playaudio`, `net_cfg` are UPX-packed ARM ELFs. Packed, `file` calls
+them static (that is the UPX stub); unpacked, each is a dynamic uClibc 0.9.33.2 program (`INTERP
+/lib/ld-uClibc.so.0`, soft-float EABI), and the running `apollo` maps `ld-uClibc` and `libuClibc` (tested,
+`/proc/PID/maps`). Unpacked with `upx -d` (3.94) and analysed with Ghidra 12 (headless). The ZJ "SmartHome" SDK,
+an ONVIF stack, an RTSP server, cJSON and mbedTLS are compiled into `apollo` itself. No tools were installed (upx
+and Ghidra were already present). Live tests used the integration's own framing
+(`custom_components/carecam/protocol.py`) with the device OwnerToken. The setters marked "tested" were sent on the
+same unit (the integration and the web app use them). **Reboot (3412), factory reset (3416), SD format, Wi-Fi
+change and upgrade were never sent.**
 
 **Sections:** 1 transport & framing · 2 login & AES session · 3 command reference · 4 config sync (331C) ·
 5 events & alarm push · 6 media/audio · **7 security review** · 8 firmware layout & handler map. Readers who only
@@ -105,7 +109,7 @@ from `apollo`'s own `reqid %u recv …` log lines (code). **Never send the ⚠ r
 | 3428 | `MsgCt_RecvContrlPtzMsg` | `PTZType"0"`, `PTZControl` 1=up 2=down 3=left 4=right 0=stop, `Step`, `Speed` | tested ✓ (log: `ctrl ptz … ctrltype %u`) |
 | 3428 | (same, `PTZType"1"/"2"/"3"`) | goto `PresetID` / start `CruiseID` / stop | app; move+stop tested |
 | 3426 | `MsgCt_RecvSetPtzPropMsg` | `Speed`, `Step` (PTZ defaults) | code (`set ptz prop … speed %d step %d`) |
-| 3426 | `MsgCt_RecvSetWatchPointMsg` | `SetCmd`, `PresetID`, `WatchTime` | app |
+| 3426 | `MsgCt_RecvSetWatchPointMsg` | `SetCmd`, `PresetID`, `WatchTime` | app. The app's table gives this the same METHOD as the row above; the firmware has a separate handler. How 3426 picks one (probably by body fields) is unverified. |
 | 3422 | `MsgCt_RecvSetPreSetPointMsg` | `SetCmd`(1 add/2 del), `PresetID`, `Name`, `PicID` | tested ✓ (prior) |
 | 3424 | `MsgCt_RecvSetCruiseMsg` | `SetCmd`, `CruiseID`, `OpenFlag`, `CruiseName`, `PresetPoints`, `Speed`, `CriuseType`, `AutoHome`, `Action[…]` | code (`set Curise Cmdtype %d, cruiseID %u`) |
 | 3448 | `MsgCt_RecvSetPtzCheckMsg` | (empty) — PTZ self-check / recalibrate | tested ✓ (accepted; no motion seen) |
@@ -144,8 +148,9 @@ Lens inventory read live from 331C `Camera.Sensor`: `MaxLenCount 2`, `CurrentLen
   13=4096); each stream clamps to its own range. Live: main `BiteRate 13`, sub `10` (tested).
 - `FrameInterval` = GOP length in frames (ONVIF `GovLength`), 1–400. Live main 150, sub 100 (tested).
 - `RateType` 0=CBR 1=VBR (2/3 read back as 1); `SmartEncFlag` 0/1; `Quality` fixed at 2 on this model.
-- All streams encode continuously even with no client. Live `StreamCount 2` (StreamID 0 = 720p main, 1 = 360p sub);
-  StreamID 2 ("low") is settable but not listed in 331C `Streamers` (tested).
+- All streams encode continuously even with no client. Live `StreamCount 2` (StreamID 0 = main: 720p as set on
+  this unit, factory default 1080p upscaled; 1 = 360p sub); StreamID 2 ("low") is settable but not listed in 331C
+  `Streamers` (tested).
 
 `Camera.AudioParam` live: `EncType 4`, `SampleRate 8000`, `Channel 1`, `Depth 16` (G.711, tested).
 
@@ -254,6 +259,8 @@ enabled per `AIIoTType 1000` in `InAIIoT.IoTS` (live `Prop` has `Motion`/`Human`
 | Firmware RTSP | 8554 | `admin` / `admin123456` (digest or basic) | `rtsp://admin:…@CAMERA_IP:8554/profile0` (main), `/profile1`, `/profile2` — same wide lens, 3 qualities |
 | ONVIF | (ONVIF/HTTP) | WS-UsernameToken, same user table | Profile S/T/Q advertised; `GetVideoEncoderConfigurations` is the reliable read-back for stream params |
 | SmartHome media relay | → cloud `:18443` | platform keys | peer-to-peer / relayed app video when bound (§7) |
+| JPEG snapshot | 6688 (HTTP, same server as ONVIF) | see the port table in [`firmware/README.md`](../firmware/README.md#open-tcp-ports-observed-on-my-unit-on-the-lan) | `/snapshot/PROFILE_000` |
+| Other open ports | 23 (telnet), 1300 and 843 (`noodles`) | **1300: none** | not part of this protocol; the port table in [`firmware/README.md`](../firmware/README.md#open-tcp-ports-observed-on-my-unit-on-the-lan) is the one list of them |
 
 RTSP auth is enforced in `apollo` (`RTSP digest authorization OK/FAIL`, `Digest realm="%s", nonce="%s"`;
 `apl_rtsp_get_user_password`). The string `user=admin_password=tlJwpbo6…` in the binary is **not** a credential —
@@ -292,31 +299,36 @@ reachable). **Verdict: normal vendor phone-home for a Chinese-ODM cloud camera; 
 |---|---|---|
 | 16668 control | **OwnerToken** (32-byte device binding secret), validated locally | Normal, but it is a **single all-or-nothing secret** — any LAN client holding it has full control, with no per-command ACL. **Weak by design** (no user roles), standard for this class. |
 | RTSP 8554 / ONVIF | `admin` / `admin123456` (tested: 11-char password) | **Weak default credential** (vendor default, documented, unchanged out of the box). Auth *is* enforced. |
-| root shell (serial/telnet) | `/app/shadow` ships `root:` + a fixed DES-crypt hash `z1YC9…OlQI`, identical across this build | **Weak / shared default password hash.** Only usable with local serial or telnet (§7.3); **not reachable over the LAN as configured.** |
+| root shell (telnet 23, serial) | `/app/shadow` ships `root:` + a fixed DES-crypt hash `z1YC9…OlQI`, identical across this build | **Weak / shared default password hash**, and telnet is open on the LAN. It hardly matters: port 1300 lets anyone set a new root password without any login (§7.3). |
 
 ### 7.3 Debug / engineering / backdoor paths (code)
 
 | Path | What it is | Default state | Remote-reachable? | Verdict |
 |---|---|---|---|---|
-| `telnetd` via `inetd` (port 23) | toggled by a config flag: `FUN_00067734` → `telnetd_enable` → rewrites `/etc/inetd.conf` (`awk '/^23/' … grep telnetd`) | **off** — `app_init_ex.sh` kills `inetd` at boot | No — enabling needs the local flag/root FS | Engineering feature; off by default. Not a remote backdoor. |
+| **`<SYSTEM>` channel on TCP 1300** (`noodles`) | runs the message body in a shell **as root**, with **no authentication** (CVE-2026-51402) | **on** | **Yes, from the whole LAN** | **The worst finding: unauthenticated root.** Details and use: [`firmware/README.md`](../firmware/README.md#the-port1300-command-channel-how-to-get-in-no-password). |
+| `telnetd` via `inetd` (port 23) | the stock `/etc/inetd.conf` has the telnet line, and `init` respawns `inetd` (`/etc/inittab`); `app_init_ex.sh` only restarts it after copying the saved `shadow`. `apollo` can also rewrite the line (`telnetd_enable`, `FUN_00067734`) | **on** (tested: `inetd` listens on 23) | Yes (root login; CVE-2026-51405) | Open by default. With port 1300 anyone can set the password, so it is a root shell for the whole LAN. |
 | `/tmp/dbg_telnet` "telnet monitor" | a debug console starts/stops a telnet monitor (`FUN_0001d674`/`FUN_0001d6d4`) and dups stdio | off | No network caller found — reached via a local/engineering console (`dev_ctrl`/UART) | Debug aid; local only. |
 | `/home/dis_onvif_auth` flag file | if present, **ONVIF authentication is bypassed** (`FUN_00075280`→`FUN_0008789c`) | file absent | No — creating it needs root filesystem write | Normal debug toggle; requires prior root. Not a remote backdoor. |
 | Firmware upgrade (`3484`) | image is **signature/integrity checked** (mbedTLS; `verify upgrade image ok/fail`, `pmg verify md5`) | — | needs login + a valid signed image | Verified update path; not an arbitrary-write primitive. |
 | SD-card / `/tmp` script autorun | **none** — the stock init scripts (`start.sh`, `app_init*.sh`, `sd_hotplug.sh`) execute no script from the SD card or `/tmp`; the `app_pre/post.sh`, `app_init_user_pre.sh` hook files are **not present** in this image | n/a | n/a | **No physical-SD code-exec backdoor in stock firmware** (unlike the XM530 cameras). |
 
-No unauthenticated command path was found: the 16668 dispatcher requires a completed login, and the stream channel
-only carries media after one. No magic packet, no hidden hardcoded OwnerToken, no second login path.
+On 16668 itself no unauthenticated command path was found: the dispatcher requires a completed login, and the
+stream channel only carries media after one. No magic packet, no hidden hardcoded OwnerToken, no second login path.
+The unauthenticated path is the separate port 1300 (above).
 
 ### 7.4 Overall verdict
 
-Nothing covert or malicious was found. The camera behaves like a standard Chinese-ODM (China Telecom 189 SmartHome /
-YGTek) cloud camera: it validates control **locally** with the OwnerToken, serves RTSP/ONVIF locally, and — when
-bound to the account — keeps an always-on relay to the SmartHome cloud over which events, snapshots, logs and video
-can leave. The genuine concerns are ordinary ones: a weak RTSP default password (`admin/admin123456`), a shared
-default **root** hash usable only via serial/telnet (both off over the LAN), and a cloud link with **no in-device
-off-switch** (block it at the network). The debug paths (telnet, ONVIF-auth bypass) all require prior local/root
-access and are off by default. **This device can be run fully local-only by giving the integration the OwnerToken
-and firewalling the cloud hosts; all documented control then works without the cloud.**
+**Anyone on the same network gets root on this camera, with no password.** Port 1300 runs any command as root
+without a login (CVE-2026-51402), and telnet (23) is open too. These are the worst findings; the port list and the
+public CVEs are in [`firmware/README.md`](../firmware/README.md). Keep the camera on a network you trust, or an
+isolated one.
+
+The other concerns are ordinary: a weak RTSP/ONVIF default password (`admin/admin123456`), one shared default root
+password hash, and a cloud link with **no off-switch in the firmware**. When bound to the account, events,
+snapshots, logs and relayed video can leave through it. The ONVIF-auth bypass needs root first. Nothing covert was
+found: control is checked **locally** with the OwnerToken, and RTSP/ONVIF are served locally. **The camera can run
+fully local-only: give the integration the OwnerToken and firewall the cloud hosts. All documented control then works
+without the cloud.**
 
 ---
 
@@ -352,5 +364,5 @@ Android SDK's METHOD numbers describe real device behaviour. The complete handle
 
 ---
 
-*All live reads in this manual were read-only (login + getters). No setter, PTZ move, lens switch, reboot, format,
-Wi-Fi change or upgrade was ever sent to the camera.*
+*Live tests: login, getters, and the setters marked "tested". Reboot (3412), factory reset (3416), SD format, Wi-Fi
+change and upgrade were never sent to the camera.*

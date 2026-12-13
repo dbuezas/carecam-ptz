@@ -4,7 +4,7 @@ Reverse-engineering notes for the camera itself (the Linux system inside it), se
 the [network protocol](../decode/PROTOCOL.md) the Home Assistant integration speaks.
 
 Everything here was found on my own camera: model `AJL33PQ0866`, firmware
-`YGT.AJL33PQ0866-v230511.1400`, built 2022‑08‑04.
+`YGT.AJL33PQ0866-v230511.1400` (kernel built 2022‑08‑04, app partition 2023‑05‑11).
 
 > ⚠️ **Security warning.** This camera ships an **unauthenticated root command channel on
 > TCP 1300** (see below). Anyone on the same network can run commands on it as root, with no
@@ -47,7 +47,7 @@ Kernel command line: `console=ttyS0,115200 mem=39M mtdparts=spi_flash:...`. So t
 | 1300 | vendor `<SYSTEM>` channel | **unauthenticated command execution** (CVE‑2026‑51402) |
 | 843 | vendor | also answered `<SYSTEM>`‑style probes; not characterised |
 | 6688 | ONVIF + HTTP | ONVIF SOAP (`/onvif/*`) **and** JPEG snapshot (`/snapshot/PROFILE_000`); same admin login (CVE‑2026‑51404) |
-| 8554 | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main 1080p) / `profile1` / `profile2` |
+| 8554 | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main) / `profile1` / `profile2`; resolutions: [MANUAL §3.2](../decode/MANUAL.md#32-camera-image-osd-videoaudio-encoding) |
 | 16668 | vendor control | the local protocol the integration uses (needs the owner token) |
 
 In the vendor's AP‑setup mode only 8554 is reported open; the command ports above are reachable
@@ -92,7 +92,8 @@ The camera speaks **ONVIF on port 6688 out of the box** (no setting to turn on),
 with the same `admin` / `admin123456`. Live probe of this unit returned:
 
 - Device, **Media**, **Events**, **PTZ** and **Imaging** services all present.
-- 3 media profiles → `rtsp://IP:8554/profile0` (1080p H264), `profile1` and `profile2` (640p).
+- 3 media profiles → `rtsp://IP:8554/profile0` (main, H264), `profile1` and `profile2` (resolutions:
+  [MANUAL §3.2](../decode/MANUAL.md#32-camera-image-osd-videoaudio-encoding)).
 - Snapshot: `http://IP:6688/snapshot/PROFILE_000`.
 - **Events**: a PullPoint subscription delivers **local motion events** with no
   cloud (rule `YGMotionDetectorRule`, `IsMotion` `true`/`false`) — verified live
