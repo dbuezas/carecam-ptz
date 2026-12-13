@@ -155,8 +155,15 @@ export function Editor(p: {
     } catch (x) {
       mark(paths, "failed");
       toast(x instanceof Error ? x.message : String(x), true);
-      setWant(() => have()); // drop the failed change, then read what the camera really has
-      await load();
+      // drop the failed change: the form and `have` both become what the camera really has, so nothing is written back
+      // (load() would keep the form while busy, and reconcile() would then send the old values again)
+      try {
+        const d = await p.load();
+        setHave(d);
+        setWant(() => d);
+      } catch {
+        setWant(() => have()); // no fresh read: the last known camera state, still nothing to write
+      }
     }
     busy = false;
     void reconcile();

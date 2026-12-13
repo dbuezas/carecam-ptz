@@ -270,14 +270,15 @@ function Device() {
   );
 }
 
-// An add-on's config file (key=value lines) through carecam_ws's GET/PUT /addon/NAME on port 80 (no login). `conf`
-// stays null while the add-on is not installed (GET answers 404). The file on the camera is the truth: each reply
-// replaces `conf`.
+// An add-on's config file (key=value lines) through carecam_ws's GET/PUT /addon/NAME (no login; the page comes from
+// the same server). `conf` is null while the add-on is not installed (GET answers 404: a cached copy is dropped, the
+// add-on was removed). The file on the camera is the truth: each reply replaces `conf`.
 function addonConf(name: string) {
   const [conf, setConf0] = createSignal<Record<string, string> | null>(cached("addon:" + name) ?? null);
-  const setConf = (c: Record<string, string>) => setConf0(remember("addon:" + name, c));
+  const setConf = (c: Record<string, string> | null) => setConf0(remember("addon:" + name, c));
   const req = async (body?: string) => {
-    const r = await fetch(`http://${location.hostname}/addon/${name}`, { method: body ? "PUT" : "GET", body });
+    const r = await fetch(`/addon/${name}`, { method: body ? "PUT" : "GET", body });
+    if (r.status == 404) setConf(null);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     setConf(Object.fromEntries((await r.text()).split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])));
   };
