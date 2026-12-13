@@ -38,7 +38,8 @@ instead of guessing: see each README.
 
 A factory reset deletes `/app/userdata`: the add-ons, `boot.sh`, the saved root password and the camera's
 settings (`ipc.db`). The flashed hook (`start-mods-at-boot`) and `/app/res` (the voice prompts) stay. After
-the camera is set up again, install the add-ons again with `install.py`; no new flash is needed.
+the camera is set up again, install the add-ons again with `install.py`; no new flash is needed. Their settings
+are gone with them (the Wi-Fi repeater's name and password too), so a reset camera can be given away.
 
 ## How they fit together
 
@@ -49,7 +50,7 @@ the camera is set up again, install the add-ons again with `install.py`; no new 
 - The bridge of `web-page-on-port-80` answers `GET /addons` with the installed add-ons, one per line.
   The Home Assistant integration uses it (with `speaker-volume-works` it stops scaling TTS itself).
 - The same bridge serves the config file of each add-on with settings: `GET /addon/NAME` answers its `key=value`
-  lines, and a `PUT` with some `key=value` lines changes those keys (no login, like the rest of this camera). NAME is
+  lines, and a `PUT` with some `key=value` lines changes those keys (no login, like the rest of this camera); an empty value (`key=`) means the add-on's default. NAME is
   `wifi-repeater`, `lights-only-when-watched`, `local-only`, or `light-pins` (the light pins panel of
   `lights-only-when-watched`). The add-ons reread their files by themselves. The web page and Home Assistant use it
   for their switches; it answers 404 while the add-on is not installed.

@@ -6,6 +6,7 @@ import { webcodecsSink, mseSink, type SinkEvents } from "./sinks";
 import { DigitalPTZ } from "./digital-ptz";
 import { Icon } from "./ui";
 import { paramSets, type Frame } from "./codec";
+import { SoundPlayer } from "./audio";
 
 // Live video: the camera's own RTSP server, spoken by the page over the bridge (rtsp.ts); frames go to a WebCodecs or
 // MSE sink (sinks.ts).
@@ -19,6 +20,8 @@ import { paramSets, type Frame } from "./codec";
 // for a new decoder each time, and a phone has very few hardware ones: after a few quick changes Chrome on Android
 // hung the whole tab. The RTSP session itself goes on.
 // The picture zooms and pans with gestures (digital-ptz.ts); props.children are overlays (the PTZ joystick).
+// Sound: off at each page load (a browser plays sound only after a click); the speaker button makes the player, and
+// the stream's sound packets go to it while it exists (audio.ts). If none comes, the stats say so.
 // the camera's three RTSP streams (same lens, three qualities)
 const STREAMS: [path: string, name: string][] = [["profile0", "Main"], ["profile1", "Sub"], ["profile2", "Low"]];
 
@@ -31,6 +34,15 @@ export default function Live(props: ParentProps) {
   const [status, setStatus] = createSignal("");
   const [stats, setStats] = createSignal("");
   const [mode, setMode] = createSignal("video");
+  const [player, setPlayer] = createSignal<SoundPlayer | null>(null);
+  const toggleSound = () => {
+    const p = player();
+    if (p) { p.close(); setPlayer(null); return; }
+    const n = new SoundPlayer();
+    setPlayer(n);
+    void n.resume();
+  };
+  onCleanup(() => player()?.close());
   // full screen: the browser's state (Fullscreen API), or, where a page cannot go full screen (iPhone), a CSS one
   const [full, setFull] = createSignal(false);
   const onFs = () => setFull(document.fullscreenElement == stage);
@@ -61,6 +73,7 @@ export default function Live(props: ParentProps) {
     if (!playing()) return setStatus("Paused");
     const s = stream();
     let gone = false, conn: Rtsp | undefined, n = 0, bytes = 0, t0 = performance.now(), last = t0, codec = "", w = 0;
+    let heard = t0; // when the last sound packet came (starts at pipeline start, so no false "no sound" right after a reconnect)
     let timer: ReturnType<typeof setTimeout> | undefined, watch: ReturnType<typeof setInterval> | undefined;
     // tear this pipeline down and build a new one after the backoff
     const retry = (why: string) => {
@@ -106,7 +119,8 @@ export default function Live(props: ParentProps) {
       n++; bytes += f.data.length;
       const dt = (last - t0) / 1000;
       if (dt > 1) {
-        setStats(`${codec} ${(n / dt).toFixed(1)} fps ${Math.round(bytes * 8 / dt / 1000)} kbit/s ${useWebCodecs ? "WebCodecs" : "MSE"} lag ${Math.round(sink.lag())} ms`);
+        const mute = player() && last - heard > 3000 ? " - no sound from the camera" : "";
+        setStats(`${codec} ${(n / dt).toFixed(1)} fps ${Math.round(bytes * 8 / dt / 1000)} kbit/s ${useWebCodecs ? "WebCodecs" : "MSE"} lag ${Math.round(sink.lag())} ms${mute}`);
         n = bytes = 0; t0 = last;
       }
     };
@@ -117,7 +131,7 @@ export default function Live(props: ParentProps) {
     }, 1000);
     conn = new Rtsp(s);
     conn.onClose = (e) => retry(e.message);
-    conn.open(wsBase() + "/rtsp").then<unknown>(() => !gone && conn?.play(onFrame)).catch((x: unknown) => retry(errText(x)));
+    conn.open(wsBase() + "/rtsp").then<unknown>(() => !gone && conn?.play(onFrame, (d, law) => { if (gone) return; heard = performance.now(); player()?.push(d, law); })).catch((x: unknown) => retry(errText(x)));
 
     onCleanup(() => {
       clearTimeout(timer);
@@ -160,6 +174,9 @@ export default function Live(props: ParentProps) {
           <For each={STREAMS}>{([v, t]) => <option value={v}>{t}</option>}</For>
         </select>
         <span class="dim stats">{stats()}</span>
+        <button class="i" title={player() ? "Sound off" : "Sound on"} onClick={toggleSound}>
+          <Icon d={player() ? "M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" : "M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"} stroke />
+        </button>
         <button class="i" title="Save a JPEG" onClick={save}>
           <Icon d="M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" />
         </button>
