@@ -13,7 +13,7 @@ from . import CareCamConfigEntry
 from .coordinator import CareCamCoordinator
 from .entity import device_info
 from .protocol import CareCamError
-from .wifi_repeater import KEY_PASS, KEY_SSID, WifiRepeaterEntity
+from .addon import KEY_PASS, KEY_SSID, WIFI_REPEATER, AddonEntity
 
 M_OSD = "341c"
 
@@ -24,7 +24,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     async_add_entities([CareCamOsdName(entry.runtime_data.coordinator, entry)])
-    if repeater := entry.runtime_data.wifi_repeater:
+    if repeater := entry.runtime_data.addons.get(WIFI_REPEATER):
         async_add_entities([WifiRepeaterName(repeater), WifiRepeaterPassword(repeater)])
 
 
@@ -64,7 +64,7 @@ class CareCamOsdName(CoordinatorEntity[CareCamCoordinator], TextEntity):
 PASSWORD_MASK = "********"  # 8 characters: a valid value for the length check
 
 
-class WifiRepeaterText(WifiRepeaterEntity, TextEntity):
+class WifiRepeaterText(AddonEntity, TextEntity):
     """One key of the wifi-repeater add-on's config."""
 
     _attr_entity_category = EntityCategory.CONFIG

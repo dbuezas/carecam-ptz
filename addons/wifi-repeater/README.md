@@ -12,7 +12,7 @@ three C helpers here are copies of the ones there; the other files are what the 
 |---|---|
 | `repeaterd.sh` | the repeater: one reconcile loop every 5 s (copy) |
 | `mdnsrelay.c`, `dhcpfwd.c`, `wifictl.c` | `.local` relay, DHCP relay, Wi-Fi queries (copies) |
-| `minilibc.c` | the few C library functions those helpers use, made from system calls: the CareCam's ARMv6 CPU crashes in every usual C library before `main()` ([`../../webapp/bridge/carecam_ws.c`](../../webapp/bridge/carecam_ws.c) explains why) |
+| [`../shared/minilibc.c`](../shared/minilibc.c) | the few C library functions those helpers use, made from system calls: the CareCam's ARMv6 CPU crashes in every usual C library before `main()` ([`../../webapp/bridge/carecam_ws.c`](../../webapp/bridge/carecam_ws.c) explains why) |
 | `build.sh` | builds `out/mdnsrelay`, `out/dhcpfwd` and `out/wifictl` (5 to 10 KB each) |
 | `boot.sh` | the boot step: runs `repeaterd` with this camera's paths (access point on `wlan1`, the radio's spare interface; hostapd from `/app/bin`) |
 

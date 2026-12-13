@@ -1,12 +1,13 @@
-/* minilibc.c: the few C library functions that wifi-repeater's helpers use (mdnsrelay, dhcpfwd, wifictl), made
- * straight from Linux system calls. Linked instead of a C library, with ../../webapp/bridge/start.s as the entry.
+/* minilibc.c: the few C library functions that the add-ons' C programs use (wifi-repeater's mdnsrelay, dhcpfwd and
+ * wifictl; lights-only-when-watched's lightsd), made straight from Linux system calls. Linked instead of a C
+ * library, with ../../webapp/bridge/start.s as the entry.
  *
  * Why: this camera's CPU is an ARMv6, and every C library built by the usual ARM toolchains dies with SIGILL on its
  * first internal lock, before main() (the big comment at the top of ../../webapp/bridge/carecam_ws.c). So the
  * helpers are built with musl's headers (types, constants, macros) but without its code: -nostdlib -nostartfiles.
- * The sources are the same as in my XM camera repo (icsee-ptz, fw-addons/shared/wifi-repeater).
+ * The sources are the same as in my XM camera repo (icsee-ptz, fw-addons/shared/).
  *
- * Only what those three programs call is here, and only as far as they use it: the printf family knows %d %i %u
+ * Only what those programs call is here, and only as far as they use it: the printf family knows %d %i %u
  * %x %s %c %% with a width, a 0 flag, a precision for %s and an l length; sscanf knows %s %x %d with a width and
  * the * flag; stdio files are unbuffered for writing and read line by line. */
 #include <arpa/inet.h>
@@ -18,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <signal.h>
+#include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -65,6 +68,7 @@ int close(int fd) { return (int)SC(6, fd, 0, 0, 0, 0, 0); }
 int unlink(const char *p) { return (int)SC(10, p, 0, 0, 0, 0, 0); }
 pid_t getpid(void) { return (pid_t)SC(20, 0, 0, 0, 0, 0, 0); }
 int access(const char *p, int m) { return (int)SC(33, p, m, 0, 0, 0, 0); }
+int rename(const char *a, const char *b) { return (int)SC(38, a, b, 0, 0, 0, 0); }
 int ioctl(int fd, int req, ...)
 {
 	va_list ap;
@@ -83,6 +87,38 @@ int gettimeofday(struct timeval *restrict tv, void *restrict tz)
 	int r = (int)SC(78, &k, tz, 0, 0, 0, 0);
 	if (!r && tv) tv->tv_sec = k.sec, tv->tv_usec = k.usec;
 	return r;
+}
+int clock_gettime(clockid_t clk, struct timespec *ts)
+{
+	struct tv32 k; /* {sec, nsec} here */
+	int r = (int)SC(263, clk, &k, 0, 0, 0, 0);
+	if (!r) ts->tv_sec = k.sec, ts->tv_nsec = k.usec;
+	return r;
+}
+int usleep(unsigned us)
+{
+	struct tv32 k = {(long)(us / 1000000), (long)(us % 1000000) * 1000}; /* {sec, nsec} */
+	return (int)SC(162, &k, 0, 0, 0, 0, 0); /* nanosleep */
+}
+void *mmap(void *a, size_t n, int prot, int fl, int fd, off_t off)
+{
+	long r = sys6(192, (long)a, (long)n, prot, fl, fd, (long)(off >> 12)); /* mmap2: the offset in 4 KB pages */
+	if (r < 0 && r > -4096) {
+		err = (int)-r;
+		return MAP_FAILED;
+	}
+	return (void *)r;
+}
+/* rt_sigaction with the kernel's own struct; without SA_RESTORER the ARM kernel returns through its own sigreturn */
+void (*signal(int sig, void (*h)(int)))(int)
+{
+	struct {
+		void (*h)(int);
+		unsigned long flags;
+		void (*restorer)(void);
+		unsigned long mask[2];
+	} a = {h, 0x10000000 /* SA_RESTART */, 0, {0, 0}}, o;
+	return sys6(174, sig, (long)&a, (long)&o, 8, 0, 0) < 0 ? SIG_ERR : o.h;
 }
 int select(int n, fd_set *restrict r, fd_set *restrict w, fd_set *restrict e, struct timeval *restrict tv)
 {
@@ -166,6 +202,45 @@ char *strncpy(char *restrict d, const char *restrict s, size_t n)
 	for (; i < n && s[i]; i++) d[i] = s[i];
 	for (; i < n; i++) d[i] = 0;
 	return d;
+}
+int strncmp(const char *a, const char *b, size_t n)
+{
+	for (; n && *a && *a == *b; n--) a++, b++;
+	return n ? (unsigned char)*a - (unsigned char)*b : 0;
+}
+char *strchr(const char *s, int c)
+{
+	for (; *s != (char)c; s++)
+		if (!*s) return 0;
+	return (char *)s;
+}
+char *strstr(const char *h, const char *n)
+{
+	size_t l = strlen(n);
+	for (; *h; h++)
+		if (!strncmp(h, n, l)) return (char *)h;
+	return l ? 0 : (char *)h;
+}
+size_t strcspn(const char *s, const char *rej)
+{
+	size_t i = 0;
+	while (s[i] && !strchr(rej, s[i])) i++;
+	return i;
+}
+/* decimal only (lightsd reads /proc numbers and config values with it) */
+unsigned long strtoul(const char *restrict s, char **restrict end, int base)
+{
+	(void)base;
+	unsigned long v = 0;
+	while (*s == ' ' || *s == '\t') s++;
+	while (*s >= '0' && *s <= '9') v = v * 10 + (unsigned long)(*s++ - '0');
+	if (end) *end = (char *)s;
+	return v;
+}
+int atoi(const char *s)
+{
+	int neg = *s == '-';
+	return neg ? -(int)strtoul(s + 1, 0, 10) : (int)strtoul(s, 0, 10);
 }
 
 /* ---- network helpers */

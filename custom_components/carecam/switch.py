@@ -32,7 +32,7 @@ from .inner import (
 from . import stream
 from .video_entity import StreamEntity, streams_with
 from .protocol import CareCamError
-from .wifi_repeater import KEY_ENABLED, WifiRepeaterEntity, is_enabled
+from .addon import ADDONS, KEY_ENABLED, AddonCoordinator, AddonEntity, is_enabled
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -136,16 +136,18 @@ async def async_setup_entry(
             ),
         ]
     )
-    if repeater := entry.runtime_data.wifi_repeater:
-        async_add_entities([WifiRepeaterSwitch(repeater)])
+    async_add_entities([AddonSwitch(a) for a in entry.runtime_data.addons.values()])
 
 
-class WifiRepeaterSwitch(WifiRepeaterEntity, SwitchEntity):
-    """The wifi-repeater add-on's access point on or off."""
+class AddonSwitch(AddonEntity, SwitchEntity):
+    """An add-on on or off (its "enabled" key)."""
 
     key = KEY_ENABLED
-    _attr_translation_key = "wifi_repeater"
-    _attr_name = "Wi-Fi repeater"
+
+    def __init__(self, coordinator: AddonCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_translation_key = coordinator.addon.replace("-", "_")
+        self._attr_name = ADDONS[coordinator.addon]
 
     @property
     def is_on(self) -> bool:
