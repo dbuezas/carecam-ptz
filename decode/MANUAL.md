@@ -314,7 +314,7 @@ add-on. Not malicious.**
 | Path | What it is | Default state | Remote-reachable? | Verdict |
 |---|---|---|---|---|
 | **`<SYSTEM>` channel on TCP 1300** (`noodles`) | runs the message body in a shell **as root**, with **no authentication** (CVE-2026-51402) | **on** | **Yes, from the whole LAN** | **The worst finding: unauthenticated root.** Details and use: [`firmware/README.md`](../firmware/README.md#the-port1300-command-channel-how-to-get-in-no-password). |
-| **"YG" quick-config** on 9876/tcp, 19966/udp, 16658/udp (`apollo`) | a 16-byte header + JSON `{"cmd":...}` dispatcher (`fcn.001fda6c`) with **no token, password or signature** anywhere from parse to handler. `get_net` returns only the MAC; `set_net` (`fcn.001fe0a0`) reconfigures the camera's IP/netmask/gateway/DNS (SADP-class) | **on** | **Yes, from the whole LAN** | A second unauthenticated path besides 1300. `get_net` tested live on 9876 and 19966 (no token); `set_net` and the Tras-framed 16658 are from the binary only. Reconfig, not root — 1300 is still worse. |
+| **"YG" quick-config** on 9876/tcp, 19966/udp, 16658/udp (`apollo`) | a 16-byte header + JSON `{"cmd":...}` dispatcher (`fcn.001fda6c`) with **no token, password or signature** anywhere from parse to handler. Fields must be JSON booleans (`"ip":true`); a number or string is dropped (which is why an early test saw only the MAC). `get_net` then dumps the full network config (IP, netmask, gateway, DNS, DHCP, interface, MAC) in one request; `set_net` (`fcn.001fe0a0`) reconfigures that same network (SADP-class) | **on** | **Yes, from the whole LAN** | A second unauthenticated path besides 1300: an unauthenticated config leak (`get_net`) plus a reconfig (`set_net`). `get_net` confirmed live on 9876 and 19966 (read-only, no token); `set_net` and the Tras-framed 16658 are from the binary only. Not root, so 1300 is still worse. |
 | **"YG" discovery** on 5012/udp (`noodles`) | multicast 224.0.0.111; a plaintext reply with the serial, CID, MAC, model and firmware, **no login** | **on** | **Yes, from the whole LAN** | Pre-auth info leak. Not root, no reconfig. |
 | `telnetd` via `inetd` (port 23) | the stock `/etc/inetd.conf` has the telnet line, and `init` respawns `inetd` (`/etc/inittab`); `app_init_ex.sh` only restarts it after copying the saved `shadow`. `apollo` can also rewrite the line (`telnetd_enable`, `FUN_00067734`) | **on** (tested: `inetd` listens on 23) | Yes (root login; CVE-2026-51405) | Open by default. With port 1300 anyone can set the password, so it is a root shell for the whole LAN. |
 | `/tmp/dbg_telnet` "telnet monitor" | a debug console starts/stops a telnet monitor (`FUN_0001d674`/`FUN_0001d6d4`) and dups stdio | off | No network caller found — reached via a local/engineering console (`dev_ctrl`/UART) | Debug aid; local only. |
@@ -334,8 +334,8 @@ public CVEs are in [`firmware/README.md`](../firmware/README.md). Keep the camer
 isolated one.
 
 Two more unauthenticated paths sit below that, both LAN-only and both less severe than root: the "YG" quick-config
-service (9876/tcp, 19966/udp, 16658/udp) reconfigures the camera's network with no login, and 5012/udp leaks the
-serial, MAC and firmware (§7.3). A trusted network contains all three.
+service (9876/tcp, 19966/udp, 16658/udp) dumps the full network config and can reconfigure it, both with no login,
+and 5012/udp leaks the serial, MAC and firmware (§7.3). A trusted network contains all three.
 
 The other concerns are ordinary: a weak RTSP/ONVIF default password (`admin/admin123456`), one shared default root
 password hash, and a cloud link with **no off-switch in the firmware**. When bound to the account, events,
