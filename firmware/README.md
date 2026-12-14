@@ -51,7 +51,7 @@ All ports below are vendor ones (`apollo`/`noodles`). Tested = seen on the wire;
 | 6688/tcp | ONVIF + HTTP | ONVIF SOAP (`/onvif/*`) **and** JPEG snapshot (`/snapshot/PROFILE_000`); same admin login (CVE‑2026‑51404) |
 | 8554/tcp | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main) / `profile1` / `profile2`; resolutions: [MANUAL §3.2](../decode/MANUAL.md#32-camera-image-osd-videoaudio-encoding) |
 | 8699/tcp | `apollo` P2P | rendezvous / hole‑punch for the ZJ cloud; replies `FAIL` to a bad ZJ frame (framing‑gated). Port is computed at run time, so it may differ on other builds. No pre‑login read/reconfig found (handler in the stripped SDK). Tested on the wire; bind static‑partial |
-| 9876/tcp | `apollo` "YG" quick‑config | **`get_net`/`set_net` with no login** (see §7.3 below). `get_net` tested (returns the MAC); `set_net` static |
+| 9876/tcp | `apollo` "YG" quick‑config | **`get_net`/`set_net` with no login** (see §7.3 below). `get_net` tested (dumps the full net config, read‑only); `set_net` static |
 | 16668/tcp | vendor control | the local protocol the integration uses (needs the owner token) |
 | 3702/udp | ONVIF WS‑Discovery | `apollo`; no auth. Tested |
 | 5012/udp | `noodles` "YG" discovery | multicast 224.0.0.111; plaintext reply with serial / CID / MAC / model / firmware — **info leak, no login** |
@@ -60,10 +60,12 @@ All ports below are vendor ones (`apollo`/`noodles`). Tested = seen on the wire;
 | 19966/udp | `apollo` "YG" quick‑config | same `get_net`/`set_net` as 9876, **no login**. `get_net` tested |
 
 The "YG" quick‑config service (9876/tcp, 19966/udp, 16658/udp) is a second unauthenticated path besides 1300: a
-16‑byte header + a JSON `{"cmd":...}`, with no token, password or signature anywhere from parse to handler. `get_net`
-returns only the MAC (so it is barely a leak); the real concern is `set_net`, which reconfigures the camera's IP /
-netmask / gateway / DNS (SADP‑class) with no login. It does not reach root, so 1300 is still the worst finding, but it
-is one more reason to keep this camera on a trusted network. Details: [MANUAL §7.3](../decode/MANUAL.md#73-debug--engineering--backdoor-paths-code).
+16‑byte header + a JSON `{"cmd":...}`, with no token, password or signature anywhere from parse to handler. Each
+field must be a JSON boolean (`"ip":true`); a number or string is silently dropped, which is why an early test saw
+only the MAC. With booleans it does two things, both with no login: `get_net` dumps the full network config (IP,
+netmask, gateway, DNS, DHCP, interface, MAC) in one request, an unauthenticated config leak (confirmed live on 19966,
+read‑only); `set_net` (`fcn.001fe0a0`) reconfigures that same network (SADP‑class). Neither reaches root, so 1300 is
+still the worst finding, but both are reasons to keep this camera on a trusted network. Details: [MANUAL §7.3](../decode/MANUAL.md#73-debug--engineering--backdoor-paths-code).
 
 In the vendor's AP‑setup mode only 8554 is reported open; the command ports above are reachable
 once the camera is on your normal Wi‑Fi. Getting it onto Wi‑Fi **without the vendor app** (e.g. the
