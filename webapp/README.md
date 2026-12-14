@@ -89,6 +89,7 @@ the vendor app) can end the page's session. The page reconnects by itself (and s
 | `src/zj.ts`, `src/aes.ts` | ZJ client: 8-byte header + JSON, login, one command at a time; AES-128-CBC in plain JS (the camera's plain-http page has no `crypto.subtle`) |
 | `src/rtsp.ts`, `src/md5.ts` | RTSP client and RTP H.264 depacketizer; MD5 for Digest auth |
 | `src/audio.ts` | G.711 (A-law / mu-law) decode and Web Audio playback of the live sound |
+| `src/ports.ts` | groups the open ports by the add-on or process that opened them (same file as the XM page's) |
 | `src/onvif.ts`, `src/sha1.ts` | ONVIF reader (HTTP over the bridge, WS-Security digest); SHA-1 in plain JS |
 | `src/video.ts` | the streams' video settings from ONVIF and the config, and the `3418` body |
 | `src/codec.ts`, `src/mp4.ts`, `src/sinks.ts` | from cam-web: Annex B helpers, codec strings, SPS size, fMP4 muxer, players |

@@ -6,6 +6,7 @@ import { setLens } from "./Lens";
 import { encoders } from "./onvif";
 import { addonReq, AddonError, type AddonConf } from "./addon";
 import Backup from "./Backup";
+import { groupPorts } from "./ports";
 import { merge, body, checkable, bits, fieldKeys, RES, CODEC, KBPS, type Field, type Stream } from "./video";
 
 // Every setting is one ZJ command; its current value comes from the config (331c), read again for each tab.
@@ -231,21 +232,31 @@ export const SECTIONS: { id: string; load: () => Promise<Json>; save: (want: Jso
 const two = (n: number) => String(n).padStart(2, "0");
 const CARD: Record<string, string> = { 0: "No card", 1: "Normal", 2: "No card", 3: "Error" };
 
-// What each CareCam port is, for the Device tab. The page lists every open port from the kernel (carecam_ws /ports);
-// these are only the labels. A port with no label is shown as its program's name alone.
+// What each CareCam port is for, by "proto port", for the Device tab. The page lists every open port from the kernel
+// (carecam_ws /ports); these are only the labels.
 const PORT_LABEL: Record<string, string> = {
-  "tcp 23": "telnet (root; CVE-2026-51405)",
-  "tcp 80": "this web page",
-  "tcp 843": "vendor channel (CVE probes)",
-  "tcp 1300": "vendor root command channel (CVE-2026-51402)",
-  "tcp 6688": "ONVIF + JPEG snapshot (CVE-2026-51404)",
-  "tcp 8554": "RTSP video",
-  "tcp 16668": "the apps' and Home Assistant's control channel",
+  "tcp 23": "telnet, root, CVE-2026-51405",
+  "tcp 80": "web server and API",
+  "tcp 843": "vendor channel, answers CVE probes",
+  "tcp 1300": "root command channel, CVE-2026-51402",
+  "tcp 6688": "ONVIF and JPEG snapshot, CVE-2026-51404",
+  "tcp 8554": "RTSP",
+  "tcp 16668": "control channel (apps, Home Assistant)",
   "udp 3702": "ONVIF discovery",
-  "udp 16658": "the apps' camera search",
+  "udp 16658": "camera search",
+  "udp 67": "DHCP",
+  "udp 5353": "mDNS .local",
+  "mdnsrelay udp": "mDNS relay, one-shot queries",
+};
+// which add-on or process a program belongs to, by its process name (so even a random port of it gets an owner)
+const FIRMWARE = "Camera firmware";
+const PROG_LABEL: Record<string, string> = {
+  apollo: FIRMWARE, noodles: FIRMWARE, carecam_ws: "Web app", inetd: "telnet",
+  localonlyd: "local-only add-on", lightsd: "lights-only-when-watched add-on", repeaterd: "Wi-Fi repeater add-on",
+  dhcpfwd: "Wi-Fi repeater add-on", mdnsrelay: "Wi-Fi repeater add-on", hostapd: "Wi-Fi repeater add-on",
 };
 
-// The open ports, from carecam_ws GET /ports: "proto port program" lines. One table; a known port gets a note.
+// The open ports, from carecam_ws GET /ports: "proto port program" lines, grouped by owner (ports.ts).
 function Ports() {
   const rows = cached<string[]>("ports");
   const [ports, setPorts] = createSignal<string[] | null>(rows ?? null);
@@ -257,16 +268,12 @@ function Ports() {
   return (
     <Show when={ports()?.length}>
       <h3>Open ports</h3>
-      <table class="ports"><tbody>
-        <For each={ports()}>{(l) => {
-          const m = /^(\w+) (\d+) (.*)$/.exec(l);
-          if (!m) return null;
-          const label = PORT_LABEL[`${m[1]} ${m[2]}`];
-          return <tr><td>{m[2]}/{m[1]}</td><td>{m[3] == "?" ? "unknown program" : m[3]}</td><td class="dim">{label || ""}</td></tr>;
-        }}</For>
-      </tbody></table>
-      <p class="dim">Every port open to the network, as the camera itself lists them, with the program that opened it.
-        The note says what the port is believed to be.</p>
+      <table class="ports"><tbody><For each={groupPorts(ports() ?? [], PROG_LABEL, PORT_LABEL, FIRMWARE)}>{(g) => <>
+        <tr><th colspan="2" class="grp">{g.title}</th></tr>
+        <For each={g.rows}>{(r) => <tr><td>{r.port}</td><td>{r.use}</td></tr>}</For>
+      </>}</For></tbody></table>
+      <p class="dim">Every port open to the network, as the camera itself lists them, grouped by the add-on or process
+        that opened it.</p>
     </Show>
   );
 }
