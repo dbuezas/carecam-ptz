@@ -259,8 +259,8 @@ enabled per `AIIoTType 1000` in `InAIIoT.IoTS` (live `Prop` has `Motion`/`Human`
 | Firmware RTSP | 8554 | `admin` / `admin123456` (digest or basic) | `rtsp://admin:…@CAMERA_IP:8554/profile0` (main), `/profile1`, `/profile2` — same wide lens, 3 qualities |
 | ONVIF | (ONVIF/HTTP) | WS-UsernameToken, same user table | Profile S/T/Q advertised; `GetVideoEncoderConfigurations` is the reliable read-back for stream params |
 | SmartHome media relay | → cloud `:18443` | platform keys | peer-to-peer / relayed app video when bound (§7) |
-| JPEG snapshot | 6688 (HTTP, same server as ONVIF) | see the port table in [`firmware/README.md`](../firmware/README.md#open-tcp-ports-observed-on-my-unit-on-the-lan) | `/snapshot/PROFILE_000` |
-| Other open ports | 23 (telnet), 1300 and 843 (`noodles`) | **1300: none** | not part of this protocol; the port table in [`firmware/README.md`](../firmware/README.md#open-tcp-ports-observed-on-my-unit-on-the-lan) is the one list of them |
+| JPEG snapshot | 6688 (HTTP, same server as ONVIF) | see the port table in [`firmware/README.md`](../firmware/README.md#open-ports-observed-on-my-unit-on-the-lan) | `/snapshot/PROFILE_000` |
+| Other open ports | 23 (telnet), 1300 and 843 (`noodles`) | **1300: none** | not part of this protocol; the port table in [`firmware/README.md`](../firmware/README.md#open-ports-observed-on-my-unit-on-the-lan) is the one list of them |
 
 RTSP auth is enforced in `apollo` (`RTSP digest authorization OK/FAIL`, `Digest realm="%s", nonce="%s"`;
 `apl_rtsp_get_user_password`). The string `user=admin_password=tlJwpbo6…` in the binary is **not** a credential —
@@ -314,6 +314,8 @@ add-on. Not malicious.**
 | Path | What it is | Default state | Remote-reachable? | Verdict |
 |---|---|---|---|---|
 | **`<SYSTEM>` channel on TCP 1300** (`noodles`) | runs the message body in a shell **as root**, with **no authentication** (CVE-2026-51402) | **on** | **Yes, from the whole LAN** | **The worst finding: unauthenticated root.** Details and use: [`firmware/README.md`](../firmware/README.md#the-port1300-command-channel-how-to-get-in-no-password). |
+| **"YG" quick-config** on 9876/tcp, 19966/udp, 16658/udp (`apollo`) | a 16-byte header + JSON `{"cmd":...}` dispatcher (`fcn.001fda6c`) with **no token, password or signature** anywhere from parse to handler. `get_net` returns only the MAC; `set_net` (`fcn.001fe0a0`) reconfigures the camera's IP/netmask/gateway/DNS (SADP-class) | **on** | **Yes, from the whole LAN** | A second unauthenticated path besides 1300. `get_net` tested live on 9876 and 19966 (no token); `set_net` and the Tras-framed 16658 are from the binary only. Reconfig, not root — 1300 is still worse. |
+| **"YG" discovery** on 5012/udp (`noodles`) | multicast 224.0.0.111; a plaintext reply with the serial, CID, MAC, model and firmware, **no login** | **on** | **Yes, from the whole LAN** | Pre-auth info leak. Not root, no reconfig. |
 | `telnetd` via `inetd` (port 23) | the stock `/etc/inetd.conf` has the telnet line, and `init` respawns `inetd` (`/etc/inittab`); `app_init_ex.sh` only restarts it after copying the saved `shadow`. `apollo` can also rewrite the line (`telnetd_enable`, `FUN_00067734`) | **on** (tested: `inetd` listens on 23) | Yes (root login; CVE-2026-51405) | Open by default. With port 1300 anyone can set the password, so it is a root shell for the whole LAN. |
 | `/tmp/dbg_telnet` "telnet monitor" | a debug console starts/stops a telnet monitor (`FUN_0001d674`/`FUN_0001d6d4`) and dups stdio | off | No network caller found — reached via a local/engineering console (`dev_ctrl`/UART) | Debug aid; local only. |
 | `/home/dis_onvif_auth` flag file | if present, **ONVIF authentication is bypassed** (`FUN_00075280`→`FUN_0008789c`) | file absent | No — creating it needs root filesystem write | Normal debug toggle; requires prior root. Not a remote backdoor. |
@@ -330,6 +332,10 @@ The unauthenticated path is the separate port 1300 (above).
 without a login (CVE-2026-51402), and telnet (23) is open too. These are the worst findings; the port list and the
 public CVEs are in [`firmware/README.md`](../firmware/README.md). Keep the camera on a network you trust, or an
 isolated one.
+
+Two more unauthenticated paths sit below that, both LAN-only and both less severe than root: the "YG" quick-config
+service (9876/tcp, 19966/udp, 16658/udp) reconfigures the camera's network with no login, and 5012/udp leaks the
+serial, MAC and firmware (§7.3). A trusted network contains all three.
 
 The other concerns are ordinary: a weak RTSP/ONVIF default password (`admin/admin123456`), one shared default root
 password hash, and a cloud link with **no off-switch in the firmware**. When bound to the account, events,
