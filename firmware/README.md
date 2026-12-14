@@ -64,7 +64,9 @@ The "YG" quick‑config service (9876/tcp, 19966/udp, 16658/udp) is a second una
 field must be a JSON boolean (`"ip":true`); a number or string is silently dropped, which is why an early test saw
 only the MAC. With booleans it does two things, both with no login: `get_net` dumps the full network config (IP,
 netmask, gateway, DNS, DHCP, interface, MAC) in one request, an unauthenticated config leak (confirmed live on 19966,
-read‑only); `set_net` (`fcn.001fe0a0`) reconfigures that same network (SADP‑class). Neither reaches root, so 1300 is
+read‑only); `set_net` (`fcn.001fe0a0`) reconfigures that same network (SADP‑class): it writes `ifcfg` files
+(`/mnt/sd/wifi/ifcfg.wlan0`, `/app/userdata/ifcfg.*`). No login is needed to reach it; only the write itself is
+untested, and it persists, so a reboot re‑applies it. Neither reaches root, so 1300 is
 still the worst finding, but both are reasons to keep this camera on a trusted network. Details: [MANUAL §7.3](../decode/MANUAL.md#73-debug--engineering--backdoor-paths-code).
 
 In the vendor's AP‑setup mode only 8554 is reported open; the command ports above are reachable
