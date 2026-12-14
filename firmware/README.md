@@ -39,16 +39,31 @@ mtd6  0x3b0000  app           (SquashFS, ro) -> /app
 Kernel command line: `console=ttyS0,115200 mem=39M mtdparts=spi_flash:...`. So there is also a
 **serial/UART console** on `ttyS0` @ 115200 for anyone who prefers the hardware route.
 
-## Open TCP ports (observed on my unit, on the LAN)
+## Open ports (observed on my unit, on the LAN)
+
+All ports below are vendor ones (`apollo`/`noodles`). Tested = seen on the wire; static = from the binary only.
 
 | Port | Service | Notes |
 |------|---------|-------|
-| 23 | BusyBox telnetd | root login; password unknown, common defaults fail (CVE‑2026‑51405) |
-| 1300 | vendor `<SYSTEM>` channel | **unauthenticated command execution** (CVE‑2026‑51402) |
-| 843 | vendor | also answered `<SYSTEM>`‑style probes; not characterised |
-| 6688 | ONVIF + HTTP | ONVIF SOAP (`/onvif/*`) **and** JPEG snapshot (`/snapshot/PROFILE_000`); same admin login (CVE‑2026‑51404) |
-| 8554 | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main) / `profile1` / `profile2`; resolutions: [MANUAL §3.2](../decode/MANUAL.md#32-camera-image-osd-videoaudio-encoding) |
-| 16668 | vendor control | the local protocol the integration uses (needs the owner token) |
+| 23/tcp | BusyBox telnetd | root login; password unknown, common defaults fail (CVE‑2026‑51405) |
+| 843/tcp | `noodles` | Flash socket policy; also answered `<SYSTEM>`‑style probes; not characterised |
+| 1300/tcp | `noodles` `<SYSTEM>` channel | **unauthenticated command execution** (CVE‑2026‑51402) |
+| 6688/tcp | ONVIF + HTTP | ONVIF SOAP (`/onvif/*`) **and** JPEG snapshot (`/snapshot/PROFILE_000`); same admin login (CVE‑2026‑51404) |
+| 8554/tcp | RTSP | `rtsp://admin:admin123456@IP:8554/profile0` (main) / `profile1` / `profile2`; resolutions: [MANUAL §3.2](../decode/MANUAL.md#32-camera-image-osd-videoaudio-encoding) |
+| 8699/tcp | `apollo` P2P | rendezvous / hole‑punch for the ZJ cloud; replies `FAIL` to a bad ZJ frame (framing‑gated). Port is computed at run time, so it may differ on other builds. No pre‑login read/reconfig found (handler in the stripped SDK). Tested on the wire; bind static‑partial |
+| 9876/tcp | `apollo` "YG" quick‑config | **`get_net`/`set_net` with no login** (see §7.3 below). `get_net` tested (returns the MAC); `set_net` static |
+| 16668/tcp | vendor control | the local protocol the integration uses (needs the owner token) |
+| 3702/udp | ONVIF WS‑Discovery | `apollo`; no auth. Tested |
+| 5012/udp | `noodles` "YG" discovery | multicast 224.0.0.111; plaintext reply with serial / CID / MAC / model / firmware — **info leak, no login** |
+| 8000, 8002/udp | `apollo` media | RTP; listen on `0.0.0.0`, reachable on the LAN (not cloud‑outbound), fixed ports. Static‑partial |
+| 16658/udp | `apollo` "YG" quick‑config (Tras‑framed) | same `get_net`/`set_net` as 9876, behind the obfuscated Tras framing. Static only |
+| 19966/udp | `apollo` "YG" quick‑config | same `get_net`/`set_net` as 9876, **no login**. `get_net` tested |
+
+The "YG" quick‑config service (9876/tcp, 19966/udp, 16658/udp) is a second unauthenticated path besides 1300: a
+16‑byte header + a JSON `{"cmd":...}`, with no token, password or signature anywhere from parse to handler. `get_net`
+returns only the MAC (so it is barely a leak); the real concern is `set_net`, which reconfigures the camera's IP /
+netmask / gateway / DNS (SADP‑class) with no login. It does not reach root, so 1300 is still the worst finding, but it
+is one more reason to keep this camera on a trusted network. Details: [MANUAL §7.3](../decode/MANUAL.md#73-debug--engineering--backdoor-paths-code).
 
 In the vendor's AP‑setup mode only 8554 is reported open; the command ports above are reachable
 once the camera is on your normal Wi‑Fi. Getting it onto Wi‑Fi **without the vendor app** (e.g. the
