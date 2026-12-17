@@ -231,6 +231,10 @@
         "duration": {
           "name": "Duration",
           "description": "0 keeps moving until stop (for press-and-hold); more than 0 moves that long, then stops."
+        },
+        "step": {
+          "name": "Step",
+          "description": "Held moves (duration 0) only: the distance of each small step, 1-20. Bigger is faster, but the camera runs on longer after a release (at most one step). Left out: 15, each step awaited. Sending it again while holding changes the speed at once."
         }
       }
     },
