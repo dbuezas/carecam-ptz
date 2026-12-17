@@ -54,6 +54,18 @@ RESOLUTIONS = {
 # a later stop) is fragile: a lost/late stop runs the camera a full circle. So a
 # held move is driven as a loop of small self-completing steps instead (see move()).
 CONT_STEP = "15"  # per step of a held move; ~0.45s of motion, so a lost stop barely drifts
+# A held move with a chosen Step (the speed bands of a joystick, as in the web app) is resent on a timer instead.
+# Measured live (2026-12-10): one pan step runs about 0.05 + 0.3 * sqrt(Step) s, a tilt step about a third of
+# that, and a new step sent while one runs replaces it. So the next one goes out at RESEND of that: continuous
+# motion, and after a release the camera stops within one step.
+STEP_MIN, STEP_MAX = 1, 20  # 20: a 1.4 s pan step, faster than CONT_STEP; bigger runs on too long after a release
+RESEND = 0.6
+MIN_GAP = 0.12  # s: never faster than this (each command waits for its reply anyway)
+
+
+def step_seconds(direction: str, step: int) -> float:
+    """How long one self-completing step runs (s); tilt (up/down) steps are about a third of a pan step."""
+    return (0.05 + 0.3 * step**0.5) * (0.35 if direction in ("1", "2") else 1)
 MOVE_SPEED = "7"
 PTZ_UP, PTZ_DOWN, PTZ_LEFT, PTZ_RIGHT, PTZ_STOP = "1", "2", "3", "4", "0"
 
@@ -233,7 +245,9 @@ class CareCamSession:
         self._token = owner_token
         self._client: CareCamClient | None = None
         self._lock = asyncio.Lock()
-        self._ptz_want: str | None = None  # direction a held move keeps going in, or None
+        # the held move wanted now: (direction, Step or None for CONT_STEP), or None when released
+        self._ptz_want: tuple[str, int | None] | None = None
+        self._ptz_since = 0.0  # loop time of the last move() call: MAX_MOVE counts from the newest start
         self._ptz_task: asyncio.Task | None = None
         self.speed = "4"  # PTZ speed 1..8; set by the PTZ speed number entity
         self.step = "8"  # distance per tap-nudge (Step 360 = a full turn)
@@ -289,25 +303,35 @@ class CareCamSession:
 
         Each step moves a short, known distance and stops on its own, so a
         dropped stop can never run the camera a full turn: releasing just clears
-        _ptz_want and the loop stops sending. One wanted value, reconciled here.
+        _ptz_want and the loop stops sending. One wanted value, reconciled here:
+        a new direction or Step is picked up at once.
         """
         loop = asyncio.get_running_loop()
-        start = loop.time()
         try:
-            while self._ptz_want is not None and loop.time() - start < self.MAX_MOVE:
-                direction, speed = self._ptz_want, self.speed
+            while self._ptz_want is not None and loop.time() - self._ptz_since < self.MAX_MOVE:
+                want = self._ptz_want
+                direction, step = want
+                speed = self.speed
+                sent = loop.time()
                 await self._run(
                     lambda c: c._send(
                         M_PTZ,
                         {"PTZType": "0", "PTZControl": direction,
-                         "Step": CONT_STEP, "Speed": speed},
+                         "Step": CONT_STEP if step is None else str(step), "Speed": speed},
                     )
                 )
+                if step is not None:
+                    # chosen Step: resend before this step ends (timed, as in the web app),
+                    # at once when the direction or Step changes, never when released
+                    due = sent + max(MIN_GAP, step_seconds(direction, step) * RESEND)
+                    while self._ptz_want == want and loop.time() < due:
+                        await asyncio.sleep(min(0.05, max(0.0, due - loop.time())))
+                    continue
                 # wait for this step to self-complete (seen moving, then stopped),
                 # but bail out at once when the direction changes or a stop arrives
                 moved = False
                 deadline = loop.time() + 2.0
-                while self._ptz_want == direction and loop.time() < deadline:
+                while self._ptz_want == want and loop.time() < deadline:
                     await asyncio.sleep(0.1)
                     st = await self._ptz_status()
                     if st == "1":
@@ -319,10 +343,14 @@ class CareCamSession:
         finally:
             self._ptz_task = None
 
-    async def move(self, direction: str) -> None:
+    async def move(self, direction: str, step: int | None = None) -> None:
         """Keep moving in `direction` until stop(). Driven as self-completing
-        steps, so a lost stop drifts at most one small step, never a full turn."""
-        self._ptz_want = direction
+        steps, so a lost stop drifts at most one small step, never a full turn.
+        `step`: the ZJ Step of each move (bigger = faster); None = CONT_STEP,
+        each step awaited until the motors stop. Calling again while a move is
+        held changes its direction or Step at once."""
+        self._ptz_want = (direction, step)
+        self._ptz_since = asyncio.get_running_loop().time()
         if self._ptz_task is None or self._ptz_task.done():
             self._ptz_task = asyncio.get_running_loop().create_task(self._ptz_loop())
 

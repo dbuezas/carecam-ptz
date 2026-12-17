@@ -21,7 +21,7 @@ from .const import (
     DEFAULT_RTSP_USER,
 )
 from .entity import device_info
-from .protocol import PTZ_DOWN, PTZ_LEFT, PTZ_RIGHT, PTZ_UP, CareCamError
+from .protocol import PTZ_DOWN, PTZ_LEFT, PTZ_RIGHT, PTZ_UP, STEP_MAX, STEP_MIN, CareCamError
 
 DIRECTIONS = {"up": PTZ_UP, "down": PTZ_DOWN, "left": PTZ_LEFT, "right": PTZ_RIGHT}
 LENSES = {"wide": 0, "tele": 1}
@@ -45,6 +45,9 @@ async def async_setup_entry(
             vol.Optional("duration", default=0): vol.All(
                 vol.Coerce(float), vol.Range(min=0, max=30)
             ),
+            # held move (duration 0) only: the ZJ Step of each self-completing step, bigger = faster
+            # (the web app's joystick bands use 2, 4, 6 and 10). Left out: CONT_STEP, as before.
+            vol.Optional("step"): vol.All(vol.Coerce(int), vol.Range(min=STEP_MIN, max=STEP_MAX)),
         },
         "async_ptz",
     )
@@ -74,7 +77,7 @@ class CareCamCamera(Camera):
     def use_stream_for_stills(self) -> bool:
         return True
 
-    async def async_ptz(self, action: str, duration: float = 0) -> None:
+    async def async_ptz(self, action: str, duration: float = 0, step: int | None = None) -> None:
         """Start/stop moving, nudge, or switch lens."""
         session = self._entry.runtime_data.session
         try:
@@ -85,6 +88,6 @@ class CareCamCamera(Camera):
             elif duration > 0:
                 await session.nudge(DIRECTIONS[action], duration)
             else:
-                await session.move(DIRECTIONS[action])
+                await session.move(DIRECTIONS[action], step)
         except CareCamError as err:
             raise HomeAssistantError(f"PTZ failed: {err}") from err

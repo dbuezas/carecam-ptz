@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
@@ -37,6 +38,8 @@ PLATFORMS = [
 
 type CareCamConfigEntry = ConfigEntry["CareCamData"]
 
+RETRY_INTERVAL = timedelta(seconds=30)  # status poll while the camera has not answered since setup
+
 
 @dataclass
 class CareCamData:
@@ -60,8 +63,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: CareCamConfigEntry) -> b
     )
     coordinator = CareCamCoordinator(hass, session, onvif)
     entry.runtime_data = CareCamData(session=session, coordinator=coordinator)
-    # first read may fail if the camera is briefly busy; entities still load
-    await coordinator.async_config_entry_first_refresh()
+    # A camera that is down or busy must not fail the setup: a failed setup waits for HA's next retry, and meanwhile
+    # the carecam.ptz service does not exist ("Action carecam.ptz not found"). So set up anyway: commands then fail
+    # with a clear error until the camera answers. Some entities are only made from a good read (the video streams,
+    # the lamp), so poll sooner and reload once, as soon as the camera answers.
+    await coordinator.async_refresh()
+    if not coordinator.last_update_success:
+        coordinator.update_interval = RETRY_INTERVAL
+
+        @callback
+        def _camera_back() -> None:
+            if coordinator.last_update_success and not entry.runtime_data.reload_scheduled:
+                entry.runtime_data.reload_scheduled = True
+                hass.config_entries.async_schedule_reload(entry.entry_id)
+
+        entry.async_on_unload(coordinator.async_add_listener(_camera_back))
     addons = [AddonCoordinator(hass, entry, name) for name in ADDONS]
     results = await asyncio.gather(*(addon.async_probe() for addon in addons))
     for name, addon, found in zip(ADDONS, addons, results):
